@@ -55,7 +55,7 @@ export function formatMessagePreview(
 export async function resolveMessagePush(
   notification: { object: string | null; actor: string; target: string },
   messagePreviews: boolean
-): Promise<{ preview?: PushMessagePreview } | null> {
+): Promise<{ actorId: string; preview?: PushMessagePreview } | null> {
   if (!notification.object) return null;
   const recipient = alias(socialActors, 'push_recipient');
   const recipientProfile = alias(profiles, 'push_recipient_profile');
@@ -111,8 +111,9 @@ export async function resolveMessagePush(
   // Only ordinary ActivityPub Notes are plaintext. Relay ciphertext and
   // content-warning-protected messages must never become preview text.
   if (!messagePreviews || status.type !== 'Note' || status.contentWarning)
-    return {};
+    return { actorId: status.actorId };
   return {
+    actorId: status.actorId,
     preview: formatMessagePreview(
       row.senderName || row.senderUsername,
       status.content || ''

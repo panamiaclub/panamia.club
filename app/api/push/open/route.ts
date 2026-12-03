@@ -4,6 +4,8 @@ import { db } from '@/lib/db';
 import { notifications } from '@/lib/schema';
 import { isBlockedBetweenUsers, markAsRead } from '@/lib/notifications';
 import { pushDestination } from '@/lib/push/payload';
+import { resolveMessagePush } from '@/lib/push/message-preview';
+import { directMessageHref } from '@/app/messages/_lib/inbox';
 
 export async function GET(request: Request) {
   const headers = { 'Cache-Control': 'no-store' };
@@ -25,8 +27,15 @@ export async function GET(request: Request) {
     ) {
       return Response.json({ href: '/updates' }, { headers });
     }
+    let href = pushDestination(row.objectUrl);
+    if (row.context === 'message') {
+      const message = await resolveMessagePush(row, false);
+      if (!message)
+        return Response.json({ href: '/messages' }, { headers });
+      href = directMessageHref(message.actorId);
+    }
     await markAsRead(id, session.user.id);
-    return Response.json({ href: pushDestination(row.objectUrl) }, { headers });
+    return Response.json({ href }, { headers });
   } catch {
     console.error('[push] Could not open notification');
     return Response.json(

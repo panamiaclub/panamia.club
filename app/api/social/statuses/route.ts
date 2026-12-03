@@ -12,6 +12,7 @@ import { getActiveProfileWithActor } from '@/lib/server/active-profile';
 import { createStatus, getPublicTimeline } from '@/lib/federation';
 import { parseCcLicense, parseStatusLocation } from '@/lib/social/status-input';
 import { createNotification } from '@/lib/notifications';
+import { directMessageHref } from '@/app/messages/_lib/inbox';
 
 export async function GET(request: NextRequest) {
   // Get viewer's actor if authenticated
@@ -201,7 +202,7 @@ export async function POST(request: NextRequest) {
             targetId: recipientUserId,
             context: 'message',
             objectId: result.status?.id,
-            objectUrl: `/updates`,
+            objectUrl: directMessageHref(profile.socialActor.id),
           });
         }
       }

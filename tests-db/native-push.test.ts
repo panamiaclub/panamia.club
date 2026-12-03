@@ -475,6 +475,63 @@ test('only enabled devices receive a safe ordinary DM excerpt', async () => {
   assert.equal(previews[1], undefined);
 });
 
+test('message taps open the sender conversation even for legacy destinations and disabled previews', async () => {
+  await messageFixture();
+  await db.update(schema.pushDevices).set({ messagePreviews: false });
+  const [alert] = await db.select().from(schema.notifications);
+  const request = new Request(
+    `https://panamia.club/api/push/open?id=${alert.id}`
+  );
+  activeSession = { id: 'login-other', userId: 'other' };
+  assert.deepEqual(await (await openRoute.GET(request)).json(), {
+    href: '/updates',
+  });
+  activeSession = { id: 'login-recipient', userId: 'recipient' };
+  assert.deepEqual(await (await openRoute.GET(request)).json(), {
+    href: '/messages?to=sender-actor',
+  });
+  const [read] = await db.select().from(schema.notifications);
+  assert.equal(read.read, true);
+  assert.deepEqual(await (await openRoute.GET(request)).json(), {
+    href: '/messages?to=sender-actor',
+  });
+});
+
+for (const unavailable of ['deleted', 'expired', 'draft', 'wrong-recipient', 'request'] as const) {
+  test(`message taps do not open a conversation for a ${unavailable} message`, async () => {
+    await messageFixture();
+    const [alert] = await db.select().from(schema.notifications);
+    if (unavailable === 'deleted') {
+      await db.delete(schema.socialStatuses);
+    } else if (unavailable === 'request') {
+      await db.insert(schema.socialDmRequests).values({
+        id: 'request',
+        senderActorId: 'sender-actor',
+        recipientActorId: 'recipient-actor',
+        state: 'pending',
+      });
+    } else {
+      await db.update(schema.socialStatuses).set(
+        unavailable === 'expired'
+          ? { expiresAt: new Date(0) }
+          : unavailable === 'draft'
+            ? { isDraft: true }
+            : { recipientTo: ['https://example.invalid/other'] }
+      );
+    }
+    assert.deepEqual(
+      await (
+        await openRoute.GET(
+          new Request(`https://panamia.club/api/push/open?id=${alert.id}`)
+        )
+      ).json(),
+      { href: '/messages' }
+    );
+    const [unchanged] = await db.select().from(schema.notifications);
+    assert.equal(unchanged.read, false);
+  });
+}
+
 for (const [name, changes] of [
   ['another recipient', { recipientTo: ['https://example.invalid/other'] }],
   ['another author', { actorId: 'other-actor' }],
