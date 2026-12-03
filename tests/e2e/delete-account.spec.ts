@@ -1,3 +1,4 @@
+import { applicationAlerts } from './fixtures/alerts';
 import { expect, test, type Page } from '@playwright/test';
 import { installNativeApiFixtures } from './fixtures/native-app-api';
 
@@ -112,8 +113,8 @@ test('keeps continuation disabled while account data loads or fails', async ({
   ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
   preflightGate.resolve();
-  await expect(page.getByRole('alert')).toHaveText(state.preflightError);
-  await expect(page.getByRole('alert')).toHaveCSS('color', 'rgb(184, 66, 55)');
+  await expect(applicationAlerts(page)).toHaveText(state.preflightError);
+  await expect(applicationAlerts(page)).toHaveCSS('color', 'rgb(184, 66, 55)');
   await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
   expect(state.deleteRequests).toEqual([]);
 });
@@ -166,7 +167,7 @@ test('retains the four-step confirmation gates, errors, and completion', async (
   await expect(remove).toHaveCSS('background-color', 'rgb(184, 66, 55)');
   expect(state.deleteRequests).toEqual([]);
   await remove.click();
-  await expect(page.getByRole('alert')).toHaveText(state.deleteError);
+  await expect(applicationAlerts(page)).toHaveText(state.deleteError);
   await expect(remove).toBeEnabled();
   state.deleteError = null;
   await remove.click();

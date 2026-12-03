@@ -1,3 +1,4 @@
+import { applicationAlerts } from './fixtures/alerts';
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import {
@@ -2356,7 +2357,7 @@ test('wrong-account verification provides an account switch and keeps the origin
 }) => {
   const fixture = await fixtures(page, { signedIn: true, wrongAccount: true });
   await page.goto(verificationPath);
-  await expect(page.getByRole('alert')).toContainText('different account');
+  await expect(applicationAlerts(page)).toContainText('different account');
   await page
     .getByRole('button', {
       name: 'Use the account that requested this link',
@@ -2385,7 +2386,7 @@ for (const state of ['expired', 'used'] as const) {
       verification: state,
     });
     await page.goto(verificationPath);
-    await expect(page.getByRole('alert')).toContainText(
+    await expect(applicationAlerts(page)).toContainText(
       'expired or already been used'
     );
     const recovery = page.getByRole('link', {
@@ -2420,15 +2421,15 @@ test('another owner, a missing listing and a missing ID have clear safe outcomes
     page.getByRole('button', { name: 'Send ownership verification email' })
   ).toHaveCount(0);
   await page.goto('/listings/claim/start?id=legacy-source-id');
-  await expect(page.getByRole('alert')).toContainText('could not be found');
+  await expect(applicationAlerts(page)).toContainText('could not be found');
   await page.goto('/listings/claim/start');
-  await expect(page.getByRole('alert')).toContainText('No listing selected');
+  await expect(applicationAlerts(page)).toContainText('No listing selected');
   await page.goto('/listings/review');
   await expect(
     page.getByRole('heading', { name: 'No listing selected', exact: true })
   ).toBeVisible();
   await page.goto('/listings/claim');
-  await expect(page.getByRole('alert')).toContainText('missing its token');
+  await expect(applicationAlerts(page)).toContainText('missing its token');
   expect(fixture.claims).toHaveLength(0);
   expect(fixture.writes).toHaveLength(0);
 });
@@ -2514,7 +2515,7 @@ test('Photos requires a saved primary photo and rejects both empty continuation 
   await page
     .getByRole('button', { name: 'Continue to confirmation', exact: true })
     .click();
-  await expect(page.getByRole('alert')).toHaveText(
+  await expect(applicationAlerts(page)).toHaveText(
     LISTING_PRIMARY_PHOTO_REQUIRED_MESSAGE
   );
   await expect(primary).toBeFocused();
@@ -2526,7 +2527,7 @@ test('Photos requires a saved primary photo and rejects both empty continuation 
   await page
     .getByRole('button', { name: 'Save and continue', exact: true })
     .click();
-  await expect(page.getByRole('alert')).toHaveText(
+  await expect(applicationAlerts(page)).toHaveText(
     LISTING_PRIMARY_PHOTO_REQUIRED_MESSAGE
   );
   await expect(primary).toBeFocused();
@@ -2712,7 +2713,7 @@ for (const outcome of [
     await page
       .getByRole('button', { name: 'Save and continue', exact: true })
       .click();
-    await expect(page.getByRole('alert')).toContainText(
+    await expect(applicationAlerts(page)).toContainText(
       'saved primary photo could not be verified'
     );
     await expectWizard(page, 6);
@@ -2787,7 +2788,7 @@ for (const outcome of [
     await page
       .getByRole('button', { name: 'Save and continue', exact: true })
       .click();
-    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(applicationAlerts(page)).toBeVisible();
     await expect(page).toHaveURL(
       `/account/profile/images?listingId=${listingId}`
     );
@@ -2820,7 +2821,7 @@ test('a failed primary upload keeps the unsaved selection on Photos and never sa
   await page
     .getByRole('button', { name: 'Save and continue', exact: true })
     .click();
-  await expect(page.getByRole('alert')).toHaveText(
+  await expect(applicationAlerts(page)).toHaveText(
     'Photo storage is temporarily unavailable.'
   );
   await expectWizard(page, 6);
@@ -2847,7 +2848,7 @@ test('keeping an existing photo still checks its current saved value before cont
   await page
     .getByRole('button', { name: 'Continue to confirmation', exact: true })
     .click();
-  await expect(page.getByRole('alert')).toHaveText(
+  await expect(applicationAlerts(page)).toHaveText(
     LISTING_PRIMARY_PHOTO_REQUIRED_MESSAGE
   );
   await expectWizard(page, 6);
@@ -2916,7 +2917,7 @@ test('stale photo removal is denied at final confirmation without restoring an o
   await page
     .getByRole('button', { name: 'Confirm business information', exact: true })
     .click();
-  await expect(page.getByRole('alert')).toHaveText(
+  await expect(applicationAlerts(page)).toHaveText(
     LISTING_PRIMARY_PHOTO_REQUIRED_MESSAGE
   );
   await expect(
@@ -2972,7 +2973,7 @@ for (const viewport of [
           });
           if (viewport.label === 'desktop') await next.click();
           else await next.tap();
-          await expect(page.getByRole('alert')).toHaveText(
+          await expect(applicationAlerts(page)).toHaveText(
             LISTING_PRIMARY_PHOTO_REQUIRED_MESSAGE
           );
         }
@@ -3281,7 +3282,7 @@ test('a changed session cannot silently accept; reloading identifies the new acc
   await page
     .getByRole('button', { name: 'Confirm claim and review', exact: true })
     .click();
-  await expect(page.getByRole('alert')).toContainText('Your sign-in changed');
+  await expect(applicationAlerts(page)).toContainText('Your sign-in changed');
   await expect(page).toHaveURL(
     new RegExp(`/listings/invite\\?id=${listingId}$`)
   );
@@ -3317,7 +3318,7 @@ for (const invitationError of [
   }) => {
     const fixture = await fixtures(page, { signedIn: true, invitationError });
     await page.goto(invitationPath);
-    await expect(page.getByRole('alert')).toContainText(
+    await expect(applicationAlerts(page)).toContainText(
       'expired, was replaced or used'
     );
     await expect(
@@ -3352,7 +3353,7 @@ test('already-authorized owners review directly even after proof was consumed or
   await expect(
     page.getByRole('button', { name: 'Confirm claim and review', exact: true })
   ).toHaveCount(0);
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(applicationAlerts(page)).toHaveCount(0);
   expect(fixture.invitationAcceptances).toHaveLength(0);
   expect(fixture.claims).toHaveLength(0);
 });
@@ -3362,7 +3363,7 @@ test('a business claimed by someone else is not accepted by invitation inspectio
 }) => {
   const fixture = await fixtures(page, { signedIn: true, otherOwner: true });
   await page.goto(invitationPath);
-  await expect(page.getByRole('alert')).toContainText(
+  await expect(applicationAlerts(page)).toContainText(
     'managed by another account'
   );
   await expect(
@@ -3383,17 +3384,17 @@ test('missing context, a query-only token and malformed invitation links do not 
 }) => {
   const fixture = await fixtures(page, { signedIn: true });
   await page.goto(invitationReturn);
-  await expect(page.getByRole('alert')).toContainText(
+  await expect(applicationAlerts(page)).toContainText(
     'expired, was replaced or used'
   );
   await page.goto(`${invitationReturn}&token=${invitationToken}`);
-  await expect(page.getByRole('alert')).toContainText(
+  await expect(applicationAlerts(page)).toContainText(
     'expired, was replaced or used'
   );
   await page.goto(`${invitationReturn}#token=bad-proof`);
-  await expect(page.getByRole('alert')).toContainText('invalid proof');
+  await expect(applicationAlerts(page)).toContainText('invalid proof');
   await page.goto('/listings/invite');
-  await expect(page.getByRole('alert')).toContainText('No listing selected');
+  await expect(applicationAlerts(page)).toContainText('No listing selected');
   expect(fixture.invitationContexts).toHaveLength(0);
   expect(fixture.invitationAcceptances).toHaveLength(0);
   expect(fixture.signIns).toHaveLength(0);
@@ -3413,7 +3414,7 @@ test('a mismatched invitation acceptance response cannot navigate to another bus
   await page
     .getByRole('button', { name: 'Confirm claim and review', exact: true })
     .click();
-  await expect(page.getByRole('alert')).toContainText(
+  await expect(applicationAlerts(page)).toContainText(
     'Could not confirm ownership'
   );
   await expect(page).toHaveURL(
@@ -3430,7 +3431,7 @@ test('an unavailable business preview cannot show a generic invitation confirmat
     invitationPreviewFailure: true,
   });
   await page.goto(invitationPath);
-  await expect(page.getByRole('alert')).toContainText(
+  await expect(applicationAlerts(page)).toContainText(
     'Could not load this business'
   );
   await expect(
@@ -3531,7 +3532,7 @@ test('a skipped Location step and old confirmation flags cannot restore an overd
       exact: true,
     })
     .click();
-  await expect(page.getByRole('alert')).toHaveText(US_ZIP_REQUIRED_MESSAGE);
+  await expect(applicationAlerts(page)).toHaveText(US_ZIP_REQUIRED_MESSAGE);
   expect(fixture.profile).toEqual(before);
   const location = page.getByRole('link', {
     name: 'Add or check ZIP in Location',
@@ -3600,7 +3601,7 @@ test('final confirmation checks the current saved ZIP even after a valid Locatio
       exact: true,
     })
     .click();
-  await expect(page.getByRole('alert')).toContainText(
+  await expect(applicationAlerts(page)).toContainText(
     'could not recognize that US ZIP'
   );
   await expect(
@@ -3640,7 +3641,7 @@ test('a final ZIP lookup outage remains retryable without completing or restorin
       exact: true,
     })
     .click();
-  await expect(page.getByRole('alert')).toContainText(
+  await expect(applicationAlerts(page)).toContainText(
     'temporarily unavailable. Please try again.'
   );
   expect(fixture.profile).toEqual(before);
@@ -3789,7 +3790,7 @@ test('a changed review or sign-in stays unconfirmed and offers a reload instead 
   await page
     .getByRole('button', { name: 'Confirm business information', exact: true })
     .click();
-  await expect(page.getByRole('alert')).toContainText(
+  await expect(applicationAlerts(page)).toContainText(
     'review cycle or sign-in changed'
   );
   await expect(
@@ -4140,7 +4141,7 @@ for (const wrongReviewState of [false, true]) {
       wrongReviewState,
     });
     await page.goto(`${reviewPath}&complete=1&confirmed=1`);
-    await expect(page.getByRole('alert')).toContainText(
+    await expect(applicationAlerts(page)).toContainText(
       'Could not load the review status for this business.'
     );
     await expect(

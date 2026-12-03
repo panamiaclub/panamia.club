@@ -1,3 +1,4 @@
+import { applicationAlerts } from './fixtures/alerts';
 import { test, expect } from '@playwright/test';
 import { installNativeApiFixtures } from './fixtures/native-app-api';
 
@@ -251,7 +252,7 @@ test.describe('Live donation checkout', () => {
     expect(requests).toBe(1);
     if (!release) throw new Error('Missing checkout response gate');
     release();
-    await expect(page.getByRole('alert')).toContainText(
+    await expect(applicationAlerts(page)).toContainText(
       'The payment service is temporarily unavailable.'
     );
     await expect(
@@ -279,13 +280,13 @@ test.describe('Live donation checkout', () => {
       .check();
     await page.getByLabel('Your own amount (USD)').fill('12.345');
     await page.getByRole('button', { name: 'Continue to checkout' }).click();
-    await expect(page.getByRole('alert')).toContainText(
+    await expect(applicationAlerts(page)).toContainText(
       'between $0.50 and $999,999.99'
     );
     expect(requests).toBe(0);
     await page.getByLabel('Your own amount (USD)').fill('12.50');
     await page.getByRole('button', { name: 'Continue to checkout' }).click();
-    await expect(page.getByRole('alert')).toContainText(
+    await expect(applicationAlerts(page)).toContainText(
       'Could not open secure checkout.'
     );
     await expect(
@@ -376,7 +377,7 @@ test.describe('Live donation checkout', () => {
       .getByRole('radio', { name: '$40 one time', exact: true })
       .check();
     await page.getByRole('button', { name: 'Continue to checkout' }).click();
-    await expect(page.getByRole('alert')).toContainText(
+    await expect(applicationAlerts(page)).toContainText(
       'Native checkout boundary fixture'
     );
     expect(body).toEqual({
@@ -710,7 +711,7 @@ test.describe('Donation design mock', () => {
     ]) {
       await input.fill(value);
       await page.getByRole('button', { name: 'Continue to preview' }).click();
-      await expect(page.getByRole('alert')).toContainText(
+      await expect(applicationAlerts(page)).toContainText(
         'between $0.50 and $999,999.99'
       );
       await expect(input).toHaveAttribute('aria-invalid', 'true');
@@ -722,7 +723,7 @@ test.describe('Donation design mock', () => {
       ['999999.99', '$999,999.99'],
     ]) {
       await input.fill(value);
-      await expect(page.getByRole('alert')).toHaveCount(0);
+      await expect(applicationAlerts(page)).toHaveCount(0);
       await page.getByRole('button', { name: 'Continue to preview' }).click();
       await expect(page.getByRole('dialog')).toContainText(
         `Stripe would charge ${formatted} USD every month until canceled.`

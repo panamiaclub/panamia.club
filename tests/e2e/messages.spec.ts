@@ -1,3 +1,4 @@
+import { applicationAlerts } from './fixtures/alerts';
 import {
   expect,
   test,
@@ -1496,7 +1497,7 @@ test('cancels recording, releases the microphone on a thread switch, and explain
     window.chatVoiceFixture.denied = true;
   });
   await record.click();
-  await expect(page.getByRole('alert')).toContainText(
+  await expect(applicationAlerts(page)).toContainText(
     'Microphone access was denied'
   );
   await input(page, 'Mart Ruiz').fill('Text still works');

@@ -78,6 +78,11 @@ fixture in `tests/app-router.ts` with `AppRouterContext.Provider`. Navigation
 during rendering fails explicitly; the fixture does not depend on a private
 router singleton being exported by vinext's navigation shim.
 
+For page-wide application error assertions, use `applicationAlerts(page)` from
+`tests/e2e/fixtures/alerts.ts`. It excludes only vinext's navigation announcer,
+which also has `role="alert"`. Keep narrower form/dialog/region alert locators
+when available; do not remove or hide the announcer to make tests pass.
+
 ## Test Coverage
 
 ### Public Navigation
