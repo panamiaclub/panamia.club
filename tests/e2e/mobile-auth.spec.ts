@@ -93,7 +93,9 @@ test('native safety reports retain their draft after an error and submit without
   await expect(send).toBeEnabled();
   await send.click();
   await expect(
-    page.getByText('Safety reports are temporarily unavailable.')
+    page.getByText('Safety reports are temporarily unavailable.', {
+      exact: true,
+    })
   ).toBeVisible();
   await expect(dialog.getByLabel('What happened?')).toHaveValue(
     'Readiness test only; no real incident or illegal material.'

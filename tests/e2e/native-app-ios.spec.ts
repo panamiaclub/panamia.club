@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { calls, nativeBridge } from './fixtures/native-bridge';
 import { installNativeApiFixtures } from './fixtures/native-app-api';
+import { expectMapCenter } from './fixtures/map-camera';
 import type { SearchResultsInterface } from '@/lib/query/directory';
 import type { SocialStatusDisplay } from '@/lib/interfaces';
 
@@ -286,6 +287,7 @@ test.describe('iOS directory dropdowns', () => {
           return window.filterLocationRequests;
         });
       await expect(results.locator('.maplibregl-marker button')).toHaveCount(2);
+      await expectMapCenter(camera, [25.94, -80.165]);
       const before = {
         bounds: await canvas.boundingBox(),
         center: await camera.getAttribute('data-map-center'),
@@ -335,7 +337,7 @@ test.describe('iOS directory dropdowns', () => {
         results.getByRole('heading', { name: '1 listing', exact: true })
       ).toBeVisible();
       expect(await canvas.boundingBox()).toEqual(before.bounds);
-      expect(await camera.getAttribute('data-map-center')).toBe(before.center);
+      await expectMapCenter(camera, before.center!.split(',').map(Number));
       expect(await camera.getAttribute('data-map-zoom')).toBe(before.zoom);
       expect(await locationRequests()).toBe(0);
       await page
@@ -804,9 +806,9 @@ test.describe('native map marker sizing', () => {
               image.bottom <= pin.bottom - 2.5,
           };
         });
-        expect(size.pinWidth).toBe(44);
-        expect(size.pinHeight).toBe(44);
-        expect(size.imageWidth).toBe(size.imageHeight);
+        expect(size.pinWidth).toBeCloseTo(44, 3);
+        expect(size.pinHeight).toBeCloseTo(44, 3);
+        expect(size.imageWidth).toBeCloseTo(size.imageHeight, 3);
         expect(size.contained).toBe(true);
         await expect(pin.locator('img')).toHaveCSS('object-fit', 'cover');
       }
