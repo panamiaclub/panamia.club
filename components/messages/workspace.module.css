@@ -990,8 +990,9 @@
 
 .messageLine {
   display: flex;
-  align-items: flex-end;
-  gap: 4px;
+  flex-direction: column;
+  align-items: stretch;
+  position: relative;
   max-width: 100%;
   min-width: 0;
 }
@@ -1031,7 +1032,8 @@
   justify-content: flex-end;
   align-items: center;
   gap: 5px;
-  margin-top: 3px;
+  margin-top: 4px;
+  padding: 0 2px 3px;
   color: rgb(17 13 13 / 0.65);
 }
 
@@ -1043,17 +1045,189 @@
   line-height: 1.2;
 }
 
-.compactBubble[data-mine='true'] .messageMeta {
-  color: rgb(255 247 236 / 0.85);
-}
-
 .messageMeta .expiryChip[data-urgent='true'] {
   color: var(--color-pana-ink);
 }
 
-.messageTools {
+.actionBubble {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.actionBubble
+  :is(
+    a,
+    button,
+    input,
+    textarea,
+    select,
+    [contenteditable='true'],
+    [data-message-attachment]
+  ) {
+  -webkit-touch-callout: default;
+  user-select: text;
+}
+
+.actionBubble[data-actions-open='true'],
+.actionBubble:focus-visible {
+  outline: 2px solid var(--color-pana-orange);
+  outline-offset: 2px;
+}
+
+.accessibleMessageActions {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.messageReactions {
   display: flex;
-  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-self: flex-end;
+  max-width: 100%;
+  margin-top: -6px;
+  position: relative;
+}
+
+.reactionBadge {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 3px 8px 14px;
+  color: var(--color-pana-ink);
+  font-size: 12px;
+  line-height: 20px;
+  isolation: isolate;
+}
+
+.reactionBadge::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 1px auto;
+  height: 26px;
+  border: 1px solid rgb(17 13 13 / 0.15);
+  border-radius: 999px;
+  background: white;
+}
+
+.reactionBadge[aria-pressed='true']::before {
+  background: var(--color-pana-butter);
+}
+
+.messageActionMenu {
+  position: fixed;
+  z-index: 60;
+  width: min(324px, calc(100vw - 32px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid rgb(48 62 140 / 0.12);
+  border-radius: 21px;
+  background: white;
+  padding: 8px;
+  box-shadow: 0 10px 40px rgb(17 13 13 / 0.18);
+  color: var(--color-pana-ink);
+}
+
+.messageActionMenu button:focus-visible,
+.reactionBadge:focus-visible {
+  outline: 2px solid var(--color-pana-indigo);
+  outline-offset: -2px;
+}
+
+.pickerHeader,
+.quickReactions,
+.emojiCategories {
+  display: flex;
+  align-items: center;
+}
+
+.pickerHeader {
+  justify-content: space-between;
+  font-size: 12px;
+  padding-left: 8px;
+}
+
+.pickerHeader button,
+.emojiCategories button {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 12px;
+}
+
+.quickReactions {
+  border-bottom: 1px solid rgb(48 62 140 / 0.08);
+  padding-bottom: 6px;
+}
+
+.emojiAction {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  flex: 1;
+  min-width: 0;
+  border-radius: 12px;
+  font-size: 23px;
+}
+
+.emojiAction:hover,
+.messageAction:hover,
+.emojiAction[aria-pressed='true'],
+.emojiCategories button[aria-pressed='true'] {
+  background: var(--color-pana-butter);
+}
+
+.messageAction {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  text-align: left;
+}
+
+.emojiSearch {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid rgb(48 62 140 / 0.15);
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 16px;
+}
+
+.emojiCategories {
+  justify-content: space-between;
+  padding: 4px 0;
+}
+
+.emojiGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-content: start;
+  height: 176px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.emojiGrid p {
+  grid-column: 1 / -1;
+  padding: 24px 0;
+  text-align: center;
+  font-size: 12px;
 }
 
 .replyQuote {

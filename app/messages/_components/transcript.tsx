@@ -12,29 +12,18 @@ import {
   ArrowDown,
   ArrowLeft,
   Clock3,
-  Flag,
   Globe,
   Info,
   MessageCircle,
   RotateCcw,
   ShieldCheck,
-  Trash2,
   Users,
-  SmilePlus,
-  Reply,
-  MoreHorizontal,
 } from 'lucide-react';
 import axios from 'axios';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { SafeHtml } from '@/components/safe-html';
 import { AttachmentGrid } from '@/components/social/AttachmentGrid';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { CHAT_REACTIONS, type ChatReactionEmoji } from '@/lib/chat';
 import { socialQueryKey } from '@/lib/query/social';
 import styles from '@/components/messages/workspace.module.css';
@@ -62,6 +51,10 @@ import {
 } from '../_lib/format';
 import { currentChatReply, messageError } from '../_lib/workspace';
 import { ReplyQuote } from './reply-quote';
+import {
+  MessageActionBubble,
+  type MessageActionOptions,
+} from './message-actions';
 
 export function Transcript<T extends PendingChatMessage>({
   counterparty,
@@ -574,8 +567,6 @@ function Bubble({
   reactionUrl?: string;
 }) {
   const expiresIn = expiresInLabel(message.expiresAt);
-  const actionTrigger = useRef<HTMLButtonElement>(null);
-  const selectedAction = useRef<'reply' | 'report' | 'delete' | null>(null);
   const queryClient = useQueryClient();
   const reaction = useMutation({
     mutationFn: async (emoji: ChatReactionEmoji | null) => {
@@ -625,147 +616,54 @@ function Bubble({
         published={message.published}
         expiresIn={expiresIn}
         replyTo={message.replyTo}
-        actions={
-          <>
-            {canReact && (
-              <DropdownMenu
-                onOpenChange={(open) => {
-                  if (open) reaction.reset();
-                }}
-              >
-                <DropdownMenuTrigger asChild>
+        actions={{
+          canReact,
+          pending: reaction.isPending,
+          reactions: message.reactions,
+          onReact: react,
+          onOpen: () => reaction.reset(),
+          onReply: canReply ? () => onReply?.(message) : undefined,
+          onReport: !mine
+            ? () =>
+                openSafetyReport({
+                  type: 'content',
+                  url: `${window.location.href.split('#')[0]}#message-${encodeURIComponent(message.id)}`,
+                })
+            : undefined,
+          onDelete:
+            message.canDelete && onRemove ? () => onRemove(message) : undefined,
+        }}
+        reactions={
+          !!message.reactions?.length && (
+            <div
+              className={styles.messageReactions}
+              role="group"
+              aria-label="Message reactions"
+            >
+              {CHAT_REACTIONS.map(({ emoji, label }) => {
+                const entry = message.reactions?.find(
+                  (item) => item.emoji === emoji
+                );
+                if (!entry?.count) return null;
+                return (
                   <button
+                    key={emoji}
                     type="button"
-                    className={styles.iconButton}
-                    aria-label="React to message"
-                    disabled={reaction.isPending}
+                    aria-label={`${label}: ${entry.count}${entry.reacted ? ', including you' : ''}`}
+                    aria-pressed={entry.reacted}
+                    disabled={!canReact || reaction.isPending}
+                    onClick={() => react(emoji)}
+                    className={styles.reactionBadge}
                   >
-                    <SmilePlus className="h-4 w-4" aria-hidden="true" />
+                    <span aria-hidden="true">{emoji}</span>
+                    <span aria-hidden="true">{entry.count}</span>
                   </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align={mine ? 'end' : 'start'}
-                  side="top"
-                  className="grid grid-cols-6 gap-0 rounded-full bg-white p-1"
-                >
-                  {CHAT_REACTIONS.map(({ emoji, label }) => {
-                    const selected = message.reactions?.some(
-                      (entry) => entry.emoji === emoji && entry.reacted
-                    );
-                    return (
-                      <DropdownMenuItem
-                        key={emoji}
-                        aria-label={`${selected ? 'Remove' : 'React with'} ${label}`}
-                        onSelect={() => react(emoji)}
-                        className={`min-h-11 min-w-11 justify-center rounded-full p-2 text-xl ${selected ? 'bg-pana-butter' : ''}`}
-                      >
-                        <span aria-hidden="true">{emoji}</span>
-                      </DropdownMenuItem>
-                    );
-                  })}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-            {(canReply || !mine || (message.canDelete && onRemove)) && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    ref={actionTrigger}
-                    type="button"
-                    className={styles.iconButton}
-                    aria-label="Message actions"
-                  >
-                    <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align={mine ? 'end' : 'start'}
-                  side="top"
-                  onCloseAutoFocus={(event) => {
-                    const action = selectedAction.current;
-                    selectedAction.current = null;
-                    if (!action) return;
-                    event.preventDefault();
-                    if (action === 'reply') {
-                      onReply?.(message);
-                    } else {
-                      actionTrigger.current?.focus({ preventScroll: true });
-                      if (action === 'delete') onRemove?.(message);
-                      else
-                        openSafetyReport({
-                          type: 'content',
-                          url: `${window.location.href.split('#')[0]}#message-${encodeURIComponent(message.id)}`,
-                        });
-                    }
-                  }}
-                >
-                  {canReply && (
-                    <DropdownMenuItem
-                      className="min-h-11"
-                      onSelect={() => {
-                        selectedAction.current = 'reply';
-                      }}
-                    >
-                      <Reply className="mr-2 h-4 w-4" aria-hidden="true" />
-                      Reply
-                    </DropdownMenuItem>
-                  )}
-                  {!mine && (
-                    <DropdownMenuItem
-                      className="min-h-11"
-                      onSelect={() => {
-                        selectedAction.current = 'report';
-                      }}
-                    >
-                      <Flag className="mr-2 h-4 w-4" aria-hidden="true" />
-                      Report message
-                    </DropdownMenuItem>
-                  )}
-                  {message.canDelete && onRemove && (
-                    <DropdownMenuItem
-                      className="min-h-11"
-                      onSelect={() => {
-                        selectedAction.current = 'delete';
-                      }}
-                    >
-                      <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
-                      Delete message
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </>
+                );
+              })}
+            </div>
+          )
         }
       />
-      {!!message.reactions?.length && (
-        <div
-          className={`flex flex-wrap gap-1 pt-1 ${mine ? 'justify-end' : ''}`}
-          role="group"
-          aria-label="Message reactions"
-        >
-          {CHAT_REACTIONS.map(({ emoji, label }) => {
-            const entry = message.reactions?.find(
-              (item) => item.emoji === emoji
-            );
-            if (!entry?.count) return null;
-            return (
-              <button
-                key={emoji}
-                type="button"
-                aria-label={`${label}: ${entry.count}${entry.reacted ? ', including you' : ''}`}
-                aria-pressed={entry.reacted}
-                disabled={!canReact || reaction.isPending}
-                onClick={() => react(emoji)}
-                className={`border-pana-ink/15 text-pana-ink inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full border px-2 text-xs disabled:cursor-default ${entry.reacted ? 'bg-pana-butter' : 'bg-white'}`}
-              >
-                <span aria-hidden="true">{emoji}</span>
-                <span aria-hidden="true">{entry.count}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
       {reaction.isPending && (
         <p className="text-pana-ink/60 px-1 text-xs" role="status">
           Saving reaction...
@@ -792,6 +690,7 @@ function MessageFrame({
   expiresIn,
   delivery = 'sent',
   actions,
+  reactions,
   audioPlayback,
   replyTo,
 }: {
@@ -802,7 +701,8 @@ function MessageFrame({
   published: ChatMessage['published'];
   expiresIn?: string | null;
   delivery?: 'sent' | 'sending' | 'failed';
-  actions?: ReactNode;
+  actions?: MessageActionOptions;
+  reactions?: ReactNode;
   audioPlayback: boolean;
   replyTo?: ChatMessage['replyTo'];
 }) {
@@ -812,15 +712,15 @@ function MessageFrame({
       data-chat-message-id={id}
       className={styles.messageLine}
     >
-      <div
-        className={`${styles.bubble} ${styles.compactBubble}`}
-        data-mine={mine}
-        data-failed={delivery === 'failed'}
+      <MessageActionBubble
+        mine={mine}
+        failed={delivery === 'failed'}
+        actions={actions}
       >
         {replyTo && <ReplyQuote reply={replyTo} />}
         {content && <div className={styles.compactBody}>{content}</div>}
         {!!attachments?.length && (
-          <div className={styles.compactMedia}>
+          <div className={styles.compactMedia} data-message-attachment>
             <AttachmentGrid
               attachments={attachments}
               imageViewer
@@ -828,13 +728,13 @@ function MessageFrame({
             />
           </div>
         )}
-        <div className={styles.messageMeta}>
-          <span className={styles.messageTime}>{timeLabel(published)}</span>
-          {expiresIn && <ExpiryChip expiresIn={expiresIn} compact />}
-          {mine && <DeliveryMark state={delivery} compact />}
-        </div>
+      </MessageActionBubble>
+      {reactions}
+      <div className={styles.messageMeta}>
+        <span className={styles.messageTime}>{timeLabel(published)}</span>
+        {expiresIn && <ExpiryChip expiresIn={expiresIn} compact />}
+        {mine && <DeliveryMark state={delivery} compact />}
       </div>
-      {actions && <div className={styles.messageTools}>{actions}</div>}
     </div>
   );
 }

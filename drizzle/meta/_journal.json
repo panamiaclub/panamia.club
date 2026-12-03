@@ -596,6 +596,13 @@
       "when": 1796317200000,
       "tag": "0083_chat_replies",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1796328000000,
+      "tag": "0084_expanded_chat_reactions",
+      "breakpoints": true
     }
   ]
 }

@@ -686,9 +686,12 @@ test('quoted DM replies keep per-chat selection, cancellation, retry and refresh
     .locator('[data-chat-message-id="last-existing"]')
     .locator('..');
   await original
-    .getByRole('button', { name: 'Message actions', exact: true })
-    .click();
-  await page.getByRole('menuitem', { name: 'Reply', exact: true }).click();
+    .getByRole('group', {
+      name: 'Message. Hold or press Enter for actions.',
+      exact: true,
+    })
+    .press('Enter');
+  await page.getByRole('button', { name: 'Reply', exact: true }).click();
   await expect(input(page)).toBeFocused();
   const composer = page.locator('footer').filter({ has: input(page) });
   await expect(composer.getByRole('blockquote')).toContainText(
@@ -706,9 +709,12 @@ test('quoted DM replies keep per-chat selection, cancellation, retry and refresh
   await page.getByRole('button', { name: 'Cancel reply' }).click();
   await expect(input(page)).toHaveValue('My quoted answer');
   await original
-    .getByRole('button', { name: 'Message actions', exact: true })
-    .click();
-  await page.getByRole('menuitem', { name: 'Reply', exact: true }).click();
+    .getByRole('group', {
+      name: 'Message. Hold or press Enter for actions.',
+      exact: true,
+    })
+    .press('Enter');
+  await page.getByRole('button', { name: 'Reply', exact: true }).click();
   await input(page).press('Enter');
   await expect(
     page.getByRole('button', { name: 'Retry', exact: true })
@@ -829,6 +835,270 @@ for (const options of [
   });
 }
 
+test('holds bubbles without hijacking taps, scrolling, links or keyboard access @native', async ({
+  page,
+}) => {
+  const fixture = await openMessages(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await row(page, 'J. Downs').click();
+  const bubble = page.locator(
+    '#message-last-existing [aria-haspopup="dialog"][role="group"]'
+  );
+  const menu = page.getByRole('dialog', {
+    name: 'Message actions',
+    exact: true,
+  });
+  await bubble.click();
+  await expect(menu).toHaveCount(0);
+  const pointer = {
+    pointerId: 7,
+    pointerType: 'touch',
+    isPrimary: true,
+    button: 0,
+    clientX: 100,
+    clientY: 200,
+  };
+  for (const cancel of [
+    'move',
+    'scroll',
+    'cancel',
+    'release',
+    'extra',
+    'blur',
+  ]) {
+    await bubble.dispatchEvent('pointerdown', pointer);
+    if (cancel === 'move')
+      await bubble.dispatchEvent('pointermove', { ...pointer, clientX: 111 });
+    if (cancel === 'scroll') await history(page).dispatchEvent('scroll');
+    if (cancel === 'cancel')
+      await bubble.dispatchEvent('pointercancel', pointer);
+    if (cancel === 'release') await bubble.dispatchEvent('pointerup', pointer);
+    if (cancel === 'extra')
+      await bubble.dispatchEvent('pointerdown', {
+        ...pointer,
+        pointerId: 8,
+        isPrimary: false,
+      });
+    if (cancel === 'blur')
+      await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await page.waitForTimeout(500);
+    await expect(menu, cancel).toHaveCount(0);
+  }
+  const bounds = (await bubble.boundingBox())!;
+  await page.mouse.move(
+    bounds.x + bounds.width / 2,
+    bounds.y + bounds.height / 2
+  );
+  await page.mouse.down();
+  await page.waitForTimeout(500);
+  await expect(menu).toBeVisible();
+  await page.mouse.up();
+  await expect(menu).toBeVisible();
+  await expect(bubble).toHaveAttribute('data-actions-open', 'true');
+  await expect(
+    menu.getByRole('button', { name: 'React with Heart', exact: true })
+  ).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(bubble).toBeFocused();
+  for (const key of ['Space', 'Shift+F10', 'ContextMenu']) {
+    await bubble.press(key);
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(bubble).toBeFocused();
+  }
+  for (const pointerType of ['touch', 'pen']) {
+    await bubble.dispatchEvent('pointerdown', { ...pointer, pointerType });
+    await page.waitForTimeout(500);
+    await expect(menu).toBeVisible();
+    await bubble.dispatchEvent('pointerup', { ...pointer, pointerType });
+    await page.keyboard.press('Escape');
+    await expect(bubble).toBeFocused();
+  }
+  await bubble.press('Enter');
+  await input(page).click();
+  await expect(menu).toHaveCount(0);
+  await expect(input(page)).toBeFocused();
+  fixture.messages.jdowns.at(-1)!.content =
+    '<p>Visit <a href="/about">our page</a>.</p>';
+  fixture.notify('jdowns');
+  const link = bubble.getByRole('link', { name: 'our page' });
+  await expect(link).toBeVisible();
+  await link.dispatchEvent('pointerdown', pointer);
+  await page.waitForTimeout(500);
+  await expect(menu).toHaveCount(0);
+  await link.dispatchEvent('pointerup', pointer);
+  await link.focus();
+  await link.press('Space');
+  await expect(menu).toHaveCount(0);
+  await page
+    .getByRole('button', { name: 'Back to conversations', exact: true })
+    .click();
+  await row(page, 'Bee Maria').click();
+  const attachment = page.locator(
+    '#message-bee-voice [data-message-attachment]'
+  );
+  await attachment.dispatchEvent('pointerdown', pointer);
+  await page.waitForTimeout(500);
+  await expect(menu).toHaveCount(0);
+  await attachment.dispatchEvent('pointerup', pointer);
+  expect(fixture.pageErrors).toEqual([]);
+});
+
+test('searches and saves expanded emoji in both chats with badges hugging the bubble @native', async ({
+  page,
+}) => {
+  const fixture = await openMessages(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await row(page, 'J. Downs').click();
+  for (const id of ['last-existing', 'garden-first']) {
+    if (id === 'garden-first') {
+      await page
+        .getByRole('button', { name: 'Back to conversations', exact: true })
+        .click();
+      await page
+        .getByRole('list', { name: 'Conversations', exact: true })
+        .getByRole('button', { name: /Garden Crew/ })
+        .click();
+    }
+    const message = page.locator(`[data-chat-message-id="${id}"]`);
+    const bubble = message.getByRole('group', {
+      name: 'Message. Hold or press Enter for actions.',
+      exact: true,
+    });
+    await bubble.press('Enter');
+    await page.getByRole('button', { name: 'More emoji reactions' }).click();
+    const picker = page.getByRole('dialog', {
+      name: 'Add a reaction',
+      exact: true,
+    });
+    await expect(
+      picker.getByRole('button', { name: 'Back to message actions' })
+    ).toBeFocused();
+    await expect(
+      picker
+        .getByRole('group', { name: 'Emoji reactions', exact: true })
+        .getByRole('button')
+    ).toHaveCount(70);
+    await picker.getByRole('button', { name: 'Gestures', exact: true }).click();
+    await expect(
+      picker
+        .getByRole('group', { name: 'Emoji reactions', exact: true })
+        .getByRole('button')
+    ).toHaveCount(14);
+    await picker.getByRole('textbox', { name: 'Search emoji' }).fill('rocket');
+    await expect(
+      picker
+        .getByRole('group', { name: 'Emoji reactions', exact: true })
+        .getByRole('button')
+    ).toHaveCount(1);
+    const box = (await picker.boundingBox())!;
+    const logBox = (await history(page).boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(logBox.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(logBox.x + logBox.width);
+    expect(box.y).toBeGreaterThanOrEqual(logBox.y);
+    expect(box.y + box.height).toBeLessThanOrEqual(logBox.y + logBox.height);
+    await picker
+      .getByRole('button', { name: 'React with Rocket', exact: true })
+      .click();
+    const badge = message.getByRole('button', {
+      name: 'Rocket: 1, including you',
+      exact: true,
+    });
+    await expect(badge).toHaveAttribute('aria-pressed', 'true');
+    const bubbleBox = (await bubble.boundingBox())!;
+    const badgeBox = (await badge.boundingBox())!;
+    const timestamp = (await message
+      .locator('[class*="messageMeta"]')
+      .boundingBox())!;
+    expect(
+      Math.abs(badgeBox.y - (bubbleBox.y + bubbleBox.height - 6))
+    ).toBeLessThanOrEqual(1);
+    expect(badgeBox.y + badgeBox.height).toBeLessThanOrEqual(timestamp.y);
+    expect(badgeBox.height).toBeGreaterThanOrEqual(44);
+    expect(badgeBox.x + badgeBox.width).toBeLessThanOrEqual(
+      bubbleBox.x + bubbleBox.width + 1
+    );
+    await bubble.press('Enter');
+    await page.getByRole('button', { name: 'More emoji reactions' }).click();
+    await page
+      .getByRole('textbox', { name: 'Search emoji' })
+      .fill('not-an-emoji');
+    await expect(
+      page
+        .getByRole('status', { name: '' })
+        .filter({ hasText: 'No matching emoji' })
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Back to message actions' }).click();
+    await expect(
+      page.getByRole('button', { name: 'More emoji reactions' })
+    ).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(bubble).toBeFocused();
+  }
+  expect(fixture.pageErrors).toEqual([]);
+});
+
+test('keeps long and grouped message menus inside short, narrow and desktop history bounds @native', async ({
+  page,
+}) => {
+  const fixture = await openMessages(page);
+  fixture.messages.jdowns.at(-1)!.content =
+    `<p>${'A longer Saturday update. '.repeat(60)}</p>`;
+  fixture.notify('jdowns');
+  await expect(page.locator('#message-last-existing')).toContainText(
+    'A longer Saturday update.'
+  );
+  for (const [width, height] of [
+    [1440, 720],
+    [768, 600],
+    [320, 480],
+  ]) {
+    await page.setViewportSize({ width, height });
+    if (width < 768)
+      await page
+        .getByRole('button', { name: 'Back to conversations', exact: true })
+        .click();
+    await row(page, 'J. Downs').click();
+    await expect(conversation(page)).toBeFocused();
+    for (const id of ['repeat-existing', 'last-existing']) {
+      const bubble = page.locator(
+        `#message-${id} [role="group"][aria-haspopup="dialog"]`
+      );
+      await bubble.scrollIntoViewIfNeeded();
+      await bubble.press('Enter');
+      const menu = page.getByRole('dialog', {
+        name: 'Message actions',
+        exact: true,
+      });
+      await expect(menu).toBeVisible();
+      await page.getByRole('button', { name: 'More emoji reactions' }).click();
+      const picker = page.getByRole('dialog', {
+        name: 'Add a reaction',
+        exact: true,
+      });
+      await expect(picker).toBeVisible();
+      await expect(async () => {
+        const bounds = (await picker.boundingBox())!;
+        const logBounds = (await history(page).boundingBox())!;
+        expect(bounds.x).toBeGreaterThanOrEqual(logBounds.x);
+        expect(bounds.y).toBeGreaterThanOrEqual(logBounds.y);
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(
+          logBounds.x + logBounds.width
+        );
+        expect(bounds.y + bounds.height).toBeLessThanOrEqual(
+          logBounds.y + logBounds.height
+        );
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth)
+        ).toBeLessThanOrEqual(width);
+      }).toPass();
+      await page.keyboard.press('Escape');
+      await expect(bubble).toBeFocused();
+    }
+  }
+  expect(fixture.pageErrors).toEqual([]);
+});
+
 test('adds, replaces and removes quick message reactions in DMs and groups @native', async ({
   page,
 }) => {
@@ -837,15 +1107,23 @@ test('adds, replaces and removes quick message reactions in DMs and groups @nati
   await row(page, 'J. Downs').click();
   const message = page.locator('#message-last-existing').locator('..');
   await message
-    .getByRole('button', { name: 'React to message', exact: true })
-    .click();
-  const picker = page.getByRole('menu', { name: 'React to message' });
-  await expect(picker.getByRole('menuitem')).toHaveCount(6);
+    .getByRole('group', {
+      name: 'Message. Hold or press Enter for actions.',
+      exact: true,
+    })
+    .press('Enter');
+  const picker = page.getByRole('dialog', {
+    name: 'Message actions',
+    exact: true,
+  });
+  await expect(
+    picker.getByRole('group', { name: 'Quick reactions' }).getByRole('button')
+  ).toHaveCount(7);
   const bounds = await picker.boundingBox();
   expect(bounds!.x).toBeGreaterThanOrEqual(0);
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390);
   await page
-    .getByRole('menuitem', { name: 'React with Heart', exact: true })
+    .getByRole('button', { name: 'React with Heart', exact: true })
     .click();
   await expect(
     message.getByRole('button', {
@@ -854,10 +1132,13 @@ test('adds, replaces and removes quick message reactions in DMs and groups @nati
     })
   ).toHaveAttribute('aria-pressed', 'true');
   await message
-    .getByRole('button', { name: 'React to message', exact: true })
-    .click();
+    .getByRole('group', {
+      name: 'Message. Hold or press Enter for actions.',
+      exact: true,
+    })
+    .press('Enter');
   await page
-    .getByRole('menuitem', { name: 'React with Laugh', exact: true })
+    .getByRole('button', { name: 'React with Laugh', exact: true })
     .click();
   await expect(
     message.getByRole('button', {
@@ -882,10 +1163,13 @@ test('adds, replaces and removes quick message reactions in DMs and groups @nati
     .click();
   const groupMessage = page.locator('#message-garden-first').locator('..');
   await groupMessage
-    .getByRole('button', { name: 'React to message', exact: true })
-    .click();
+    .getByRole('group', {
+      name: 'Message. Hold or press Enter for actions.',
+      exact: true,
+    })
+    .press('Enter');
   await page
-    .getByRole('menuitem', { name: 'React with Thank you', exact: true })
+    .getByRole('button', { name: 'React with Thank you', exact: true })
     .click();
   await expect(
     groupMessage.getByRole('button', {
@@ -914,16 +1198,16 @@ test('recovers failed reactions, restores picker focus and receives reactions li
 }) => {
   const fixture = await openMessages(page, { failReactions: 1 });
   const message = page.locator('#message-last-existing').locator('..');
-  const trigger = message.getByRole('button', {
-    name: 'React to message',
+  const trigger = message.getByRole('group', {
+    name: 'Message. Hold or press Enter for actions.',
     exact: true,
   });
-  await trigger.click();
+  await trigger.press('Enter');
   await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused();
-  await trigger.click();
+  await trigger.press('Enter');
   await page
-    .getByRole('menuitem', { name: 'React with Thumbs up', exact: true })
+    .getByRole('button', { name: 'React with Thumbs up', exact: true })
     .click();
   await expect(message.getByRole('alert')).toContainText(
     'Could not save your reaction.'
@@ -931,9 +1215,9 @@ test('recovers failed reactions, restores picker focus and receives reactions li
   await expect(
     message.getByRole('button', { name: /^Thumbs up:/ })
   ).toHaveCount(0);
-  await trigger.click();
+  await trigger.press('Enter');
   await page
-    .getByRole('menuitem', { name: 'React with Thumbs up', exact: true })
+    .getByRole('button', { name: 'React with Thumbs up', exact: true })
     .click();
   await expect(
     message.getByRole('button', {
@@ -968,19 +1252,37 @@ test('does not offer reactions for held requests, refused or external-server con
   await openMessages(page);
   await row(page, 'R. Nieves').click();
   await expect(
-    history(page).getByRole('button', { name: 'React to message', exact: true })
+    history(page).getByRole('button', { name: 'Message actions', exact: true })
   ).toHaveCount(0);
   await row(page, 'Mart Ruiz').click();
+  await history(page)
+    .getByRole('group', {
+      name: 'Message. Hold or press Enter for actions.',
+      exact: true,
+    })
+    .first()
+    .press('Enter');
   await expect(
-    history(page).getByRole('button', { name: 'React to message', exact: true })
+    page.getByRole('group', { name: 'Quick reactions' })
   ).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /Requests \(2\)/ }).click();
   await page.getByRole('button', { name: /Anette Mago/ }).click();
   await expect(
     history(page).getByText('Could I help at the next table?')
   ).toBeVisible();
+  await history(page)
+    .getByRole('group', {
+      name: 'Message. Hold or press Enter for actions.',
+      exact: true,
+    })
+    .first()
+    .press('Enter');
   await expect(
-    history(page).getByRole('button', { name: 'React to message', exact: true })
+    page.getByRole('group', { name: 'Quick reactions' })
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Reply', exact: true })
   ).toHaveCount(0);
 });
 
@@ -1387,10 +1689,13 @@ test('reports an incoming message in-app without exposing an attachment picker',
   await row(page, 'J. Downs').click();
   await history(page)
     .locator('[data-chat-message-id="last-existing"]')
-    .getByRole('button', { name: 'Message actions', exact: true })
-    .click();
+    .getByRole('group', {
+      name: 'Message. Hold or press Enter for actions.',
+      exact: true,
+    })
+    .press('Enter');
   await page
-    .getByRole('menuitem', { name: 'Report message', exact: true })
+    .getByRole('button', { name: 'Report message', exact: true })
     .click();
   const report = page.getByRole('dialog', {
     name: 'Report a safety concern',

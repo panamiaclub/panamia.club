@@ -551,9 +551,12 @@ test('quoted group replies survive failed sends and stay isolated from other roo
     .locator(`[data-chat-message-id="${original.id}"]`)
     .locator('..');
   await originalBubble
-    .getByRole('button', { name: 'Message actions', exact: true })
-    .click();
-  await page.getByRole('menuitem', { name: 'Reply', exact: true }).click();
+    .getByRole('group', {
+      name: 'Message. Hold or press Enter for actions.',
+      exact: true,
+    })
+    .press('Enter');
+  await page.getByRole('button', { name: 'Reply', exact: true }).click();
   await expect(compose(page)).toBeFocused();
   await expect(
     page.getByRole('button', { name: 'Cancel reply' })
@@ -874,14 +877,21 @@ test('offers member and moderator deletion only where allowed and keeps failed r
   const id = fixture.messages.garden[0].id;
   const trigger = log(page)
     .locator(`[data-chat-message-id="${id}"]`)
-    .getByRole('button', { name: 'Message actions' });
-  await trigger.click();
-  await page.getByRole('menuitem', { name: 'Delete message' }).click();
+    .getByRole('group', {
+      name: 'Message. Hold or press Enter for actions.',
+      exact: true,
+    });
+  await trigger.press('Enter');
+  await page
+    .getByRole('button', { name: 'Delete message', exact: true })
+    .click();
   const dialog = page.getByRole('alertdialog');
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(trigger).toBeFocused();
-  await trigger.click();
-  await page.getByRole('menuitem', { name: 'Delete message' }).click();
+  await trigger.press('Enter');
+  await page
+    .getByRole('button', { name: 'Delete message', exact: true })
+    .click();
   await dialog
     .getByRole('button', { name: 'Remove message', exact: true })
     .click();
@@ -904,10 +914,13 @@ test('offers member and moderator deletion only where allowed and keeps failed r
   )!;
   await log(page)
     .locator(`[data-chat-message-id="${other.id}"]`)
-    .getByRole('button', { name: 'Message actions' })
-    .click();
+    .getByRole('group', {
+      name: 'Message. Hold or press Enter for actions.',
+      exact: true,
+    })
+    .press('Enter');
   await expect(
-    page.getByRole('menuitem', { name: 'Delete message' })
+    page.getByRole('button', { name: 'Delete message', exact: true })
   ).toHaveCount(0);
   await page.keyboard.press('Escape');
 });

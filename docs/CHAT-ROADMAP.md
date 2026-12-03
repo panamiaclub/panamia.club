@@ -132,12 +132,19 @@ comparison.
   authenticated media upload and shareable-link model as photos, not end-to-end
   encryption. Existing DM audio attachments can be played inline as well.
 - Message timestamps, compact per-message expiry and actual server acceptance
-  live inside tighter Pana-coloured bubbles. Direct messages omit redundant
+  sit below tighter Pana-coloured bubbles. Direct messages omit redundant
   sender avatars; groups retain sender identity. Report and authorized delete
   controls stay accessible. There are still no calls, presence or read receipts.
+- Hold a delivered bubble for 450ms to open its attached actions, without an
+  always-visible action row. A normal tap does not open it; movement or scrolling
+  cancels the hold. Focus a bubble and use Enter, Space, Context Menu or Shift+F10
+  for keyboard access; a named Message actions button also supports screen readers.
+  Escape or interacting outside dismisses it. Links and attachments keep their own actions.
 - Individual PanaMia DMs and native group chats support six quick reactions:
-  thumbs up, heart, laugh, surprised, sad and thank you. Use the reaction button
-  beside a delivered message or tap an existing reaction. Each person has one
+  heart, laugh, touched face, fire, thank you and thumbs up. The **+** opens a
+  searchable 70-emoji palette with Faces, Gestures, Hearts and Celebration & things
+  categories, including the original six reactions. Existing badges hug the bubble
+  above its timestamp and can also be tapped. Each person has one
   reaction per message; choosing another replaces it and choosing it again removes it.
   Counts highlight your own reaction and update through the existing mailbox and
   polling fallback. Reactions are private chat data, separate from public likes;
@@ -145,7 +152,9 @@ comparison.
   Group membership, blocks, message expiry/deletion and DM consent still apply.
   Held requests must be accepted before the recipient can react; sender reactions
   never notify a recipient whose request is still held. Pending/failed messages
-  do not accept reactions. Apply migration `0079_chat_reactions` before deploying.
+  do not accept reactions. Apply migrations `0079_chat_reactions` and
+  `0084_expanded_chat_reactions` before deploying this UI; the latter expands the
+  database CHECK constraint without rewriting existing reactions.
 - **Reply** in a delivered message's **Message actions** menu selects a cancellable quote above the shared
   composer. Sending keeps the reply in the conversation, not a separate thread.
   Reply selections stay with each chat's draft; failed sends keep their original
