@@ -10,6 +10,7 @@ export async function nativeBridge(
     mediaLibrary?: boolean;
     pushNotifications?: boolean;
     pushGranted?: boolean;
+    keyboard?: boolean;
   } = {}
 ) {
   await page.addInitScript((config) => {
@@ -39,6 +40,14 @@ export async function nativeBridge(
         name: 'SplashScreen',
         methods: [{ name: 'hide', rtype: 'promise' }],
       },
+      ...(config.keyboard
+        ? [
+            {
+              name: 'Keyboard',
+              methods: [{ name: 'setAccessoryBarVisible', rtype: 'promise' }],
+            },
+          ]
+        : []),
       ...(config.pushNotifications
         ? [
             {
@@ -174,6 +183,7 @@ export function calls(page: Page) {
           options?: { nonce: string; scopes: string[] };
           limit?: number;
           readData?: boolean;
+          isVisible?: boolean;
           skipTranscoding?: boolean;
         };
       }[]

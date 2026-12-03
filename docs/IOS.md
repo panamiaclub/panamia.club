@@ -92,6 +92,16 @@ the corresponding iPad screenshots.
   and unfocused resizes or width/orientation changes refresh that height.
   Focus transfers also refresh keyboard state so returning to an inbox restores
   app navigation without needing a further viewport resize.
+- Rebuilt iOS shells include Capacitor 8's Keyboard plugin. The shared direct/group
+  composer hides Previous/Next/Done only while its message textarea is focused.
+  Focus in GIF search, account forms or any other field restores the accessory
+  bar, as does leaving chat. A labelled Dismiss keyboard button replaces Done in
+  the composer. Predictive text, Return/newlines, scrolling and viewport sizing
+  remain unchanged; Android, browsers and older shells without the plugin retain
+  their existing behavior. This requires both the updated native shell and the
+  web change; a signed IPA alone still loads the currently deployed web app.
+  On an iPhone, verify direct/group typing, QuickType, dictation, VoiceOver,
+  hardware-keyboard navigation, dismissal, attachment/GIF focus and return to forms.
 - iOS offers email-link sign-in. Android's Google SDK is deliberately excluded
   from the iOS native package. Do not enable Google on iOS without implementing
   the corresponding Apple-compliant login options and configuring their credentials.

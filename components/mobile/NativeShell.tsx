@@ -36,6 +36,7 @@ import {
   nativeLaunchUrlFingerprint,
 } from '@/lib/mobile/auth-links';
 import { trackNativeViewport } from '@/lib/mobile/viewport';
+import { trackNativeChatKeyboard } from '@/lib/mobile/chat-keyboard';
 
 export function NativeShell() {
   const router = useRouter();
@@ -55,6 +56,7 @@ export function NativeShell() {
     root.classList.add(NATIVE_APP_CLASS);
     if (platform) root.setAttribute('data-native-platform', platform);
     const stopViewport = platform === 'ios' ? trackNativeViewport() : undefined;
+    const stopChatKeyboard = trackNativeChatKeyboard();
 
     /* Listener handles, collected so cleanup can remove them. Capacitor's
      * addListener is async, so what is stored is the promise of a handle —
@@ -188,6 +190,7 @@ export function NativeShell() {
     return () => {
       cancelled = true;
       stopViewport?.();
+      stopChatKeyboard();
       if (!hadNativeClass) root.classList.remove(NATIVE_APP_CLASS);
       if (previousPlatform === null)
         root.removeAttribute('data-native-platform');
