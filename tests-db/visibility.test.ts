@@ -130,6 +130,7 @@ before(async () => {
   await pg.exec(`
     ALTER TABLE social_statuses ALTER COLUMN likes_count SET DEFAULT 0;
     ALTER TABLE social_statuses ALTER COLUMN replies_count SET DEFAULT 0;
+    ALTER TABLE social_statuses ALTER COLUMN is_draft SET DEFAULT false;
     ALTER TABLE social_actors ALTER COLUMN status_count SET DEFAULT 0;
   `);
 
@@ -454,6 +455,31 @@ describe('actual wrapper queries against isolated Postgres', () => {
         'dm_dave'
       )
     );
+  });
+
+  it('does not expose draft DMs as transcript messages or reply originals', async () => {
+    await db
+      .update(schema.socialStatuses)
+      .set({ isDraft: true })
+      .where(eq(schema.socialStatuses.id, 'dm_dave'));
+    try {
+      assert.ok(
+        !ids(await timeline.getDirectConversation('dave', 'alice')).includes(
+          'dm_dave'
+        )
+      );
+      assert.deepEqual(
+        await timeline.getDirectConversation('dave', 'alice', 1, appDb, [
+          'dm_dave',
+        ]),
+        []
+      );
+    } finally {
+      await db
+        .update(schema.socialStatuses)
+        .set({ isDraft: false })
+        .where(eq(schema.socialStatuses.id, 'dm_dave'));
+    }
   });
 
   for (const read of ['getStatus', 'getStatusWithLikeStatus'] as const) {
