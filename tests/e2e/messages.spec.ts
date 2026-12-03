@@ -46,6 +46,7 @@ interface DirectMessagePost {
 
 interface FixtureOptions {
   native?: 'android' | 'ios';
+  keyboardPlugin?: boolean;
   signedIn?: boolean;
   failSends?: number;
   failAccepts?: number;
@@ -67,6 +68,7 @@ async function openMessages(page: Page, options: FixtureOptions = {}) {
     await nativeBridge(page, {
       platform: options.native,
       googlePlugin: options.native === 'android',
+      keyboard: options.keyboardPlugin,
     });
   }
   const now = Date.now();
@@ -667,6 +669,86 @@ async function openMessages(page: Page, options: FixtureOptions = {}) {
     groupMessages,
     notifyGroup,
   };
+}
+
+test('iOS chat keyboard accessory follows composer focus and restores other fields @native', async ({
+  page,
+}) => {
+  const fixture = await openMessages(page, {
+    native: 'ios',
+    keyboardPlugin: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const accessory = async () =>
+    (await nativeCalls(page))
+      .filter((call) => call.plugin === 'Keyboard')
+      .map((call) => call.args.isVisible)
+      .at(-1);
+  await expect.poll(accessory).toBe(true);
+  await row(page, 'J. Downs').click();
+  await input(page).focus();
+  await input(page).pressSequentially('First line');
+  await input(page).press('Enter');
+  await input(page).pressSequentially('Second line');
+  await expect(input(page)).toHaveValue('First line\nSecond line');
+  await expect.poll(accessory).toBe(false);
+  await page
+    .getByRole('button', { name: 'Dismiss keyboard', exact: true })
+    .click();
+  await expect(input(page)).not.toBeFocused();
+  await expect.poll(accessory).toBe(true);
+  await input(page).focus();
+  await expect.poll(accessory).toBe(false);
+  await page.getByRole('button', { name: 'Add a GIF', exact: true }).click();
+  await page.getByRole('searchbox', { name: 'Search GIPHY' }).focus();
+  await expect.poll(accessory).toBe(true);
+  await page.keyboard.press('Escape');
+  await page
+    .getByRole('button', { name: 'Back to conversations', exact: true })
+    .click();
+  await expect.poll(accessory).toBe(true);
+  await page
+    .getByRole('list', { name: 'Conversations', exact: true })
+    .getByRole('button', { name: /Garden Crew/ })
+    .click();
+  const groupInput = page.locator('textarea[data-native-chat-composer]');
+  await groupInput.focus();
+  await expect.poll(accessory).toBe(false);
+  await page
+    .getByRole('button', { name: 'Dismiss keyboard', exact: true })
+    .click();
+  await expect(groupInput).not.toBeFocused();
+  await expect.poll(accessory).toBe(true);
+  await groupInput.focus();
+  await expect.poll(accessory).toBe(false);
+  // Back preserves the mounted draft but must restore the inbox toolbar state.
+  await page
+    .getByRole('button', { name: 'Back to conversations', exact: true })
+    .evaluate((button: HTMLButtonElement) => button.click());
+  await expect(groupInput).toBeHidden();
+  await expect.poll(accessory).toBe(true);
+  expect(fixture.pageErrors).toEqual([]);
+});
+
+for (const options of [
+  { native: 'android' as const, keyboardPlugin: true },
+  { native: 'ios' as const, keyboardPlugin: false },
+  {},
+]) {
+  test(`${'native' in options ? options.native : 'web'} unchanged without supported iOS keyboard handling @native`, async ({
+    page,
+  }) => {
+    await openMessages(page, options);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await row(page, 'J. Downs').click();
+    await input(page).focus();
+    await expect(
+      page.getByRole('button', { name: 'Dismiss keyboard', exact: true })
+    ).toHaveCount(0);
+    expect(
+      (await nativeCalls(page)).filter((call) => call.plugin === 'Keyboard')
+    ).toEqual([]);
+  });
 }
 
 test('adds, replaces and removes quick message reactions in DMs and groups @native', async ({

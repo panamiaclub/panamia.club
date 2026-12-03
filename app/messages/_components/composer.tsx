@@ -8,7 +8,7 @@ import {
   useState,
   type RefObject,
 } from 'react';
-import { ArrowUp, ImagePlus, LoaderCircle, X } from 'lucide-react';
+import { ArrowUp, ChevronDown, ImagePlus, LoaderCircle, X } from 'lucide-react';
 import styles from '@/components/messages/workspace.module.css';
 import { RefusedComposer } from './chat-primitives';
 import { GifPicker, GifPreview } from './gif-picker';
@@ -25,6 +25,7 @@ import {
   uploadChatPhoto,
 } from '../_lib/photos';
 import { useIsNativeApp } from '@/lib/mobile/use-native-app';
+import { nativePlatform } from '@/lib/mobile/native';
 import { VoiceNoteRecorder } from './voice-note-recorder';
 import { VoiceNotePlayer } from '@/components/social/VoiceNotePlayer';
 import { uploadVoiceNote } from '../_lib/voice-notes';
@@ -49,6 +50,10 @@ export function Composer({
   allowVoiceNotes?: boolean;
 }) {
   const native = useIsNativeApp();
+  const nativeKeyboard =
+    native &&
+    nativePlatform() === 'ios' &&
+    window.Capacitor?.isPluginAvailable?.('Keyboard') === true;
   const [pickerOpen, setPickerOpen] = useState(false);
   const [localPhoto, setLocalPhoto] = useState<string | null>(null);
   const [localVoice, setLocalVoice] = useState<string | null>(null);
@@ -371,6 +376,18 @@ export function Composer({
           One photo, up to 10 MB. Photos use shareable Pana media links, not
           end-to-end encryption. See Conversation details for more information.
         </span>
+        {nativeKeyboard && (
+          <button
+            type="button"
+            className={styles.attachButton}
+            aria-label="Dismiss keyboard"
+            title="Dismiss keyboard"
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={() => inputRef.current?.blur()}
+          >
+            <ChevronDown size={23} aria-hidden="true" />
+          </button>
+        )}
         <div className={styles.composeField}>
           {allowVoiceNotes && (
             <VoiceNoteRecorder
@@ -388,6 +405,7 @@ export function Composer({
             />
           )}
           <textarea
+            data-native-chat-composer
             ref={inputRef}
             value={draft.text}
             onChange={(event) => onChange({ text: event.target.value })}

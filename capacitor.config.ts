@@ -85,6 +85,7 @@ const config: CapacitorConfig = {
       '@capawesome/capacitor-file-picker',
       '@capacitor/app',
       '@capacitor/browser',
+      '@capacitor/keyboard',
       '@capacitor/network',
       '@capacitor/push-notifications',
       '@capacitor/splash-screen',
