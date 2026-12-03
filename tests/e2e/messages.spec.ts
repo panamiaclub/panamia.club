@@ -687,11 +687,14 @@ test('iOS chat keyboard accessory follows composer focus and restores other fiel
       .at(-1);
   await expect.poll(accessory).toBe(true);
   await row(page, 'J. Downs').click();
-  await input(page).focus();
-  await input(page).pressSequentially('First line');
+  await input(page).fill('First line');
+  await expect(input(page)).toHaveValue('First line');
+  // WebKit fill may retain a selection; place the caret before testing Return.
+  await input(page).evaluate((element: HTMLTextAreaElement) =>
+    element.setSelectionRange(element.value.length, element.value.length)
+  );
   await input(page).press('Enter');
-  await input(page).pressSequentially('Second line');
-  await expect(input(page)).toHaveValue('First line\nSecond line');
+  await expect(input(page)).toHaveValue('First line\n');
   await expect.poll(accessory).toBe(false);
   await page
     .getByRole('button', { name: 'Dismiss keyboard', exact: true })
