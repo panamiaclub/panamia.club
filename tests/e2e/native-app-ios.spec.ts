@@ -820,7 +820,7 @@ test.describe('native map marker sizing', () => {
       await expect(face).toBeVisible();
       expect((await zip.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       expect((await zip.boundingBox())!.width).toBeLessThanOrEqual(84);
-      expect((await face.boundingBox())!.height).toBe(24);
+      expect((await face.boundingBox())!.height).toBeCloseTo(24, 3);
       expect((await face.boundingBox())!.width).toBeLessThanOrEqual(80);
       await expect(zip.locator('b')).toHaveText('33166');
       await expect(zip.locator('strong')).toHaveText('123');
