@@ -36,6 +36,7 @@ import {
   GROUP_CHAT_MAX_CONTENT,
   GROUP_CHAT_PAGE_SIZE,
   GROUP_CHAT_UNAVAILABLE,
+  chatReplyPreview,
   type ChatAttachment,
   type GroupChatInput,
   type GroupChatList,
@@ -145,6 +146,7 @@ const messageColumns = {
   actorId: socialGroupChatMessages.actorId,
   clientId: socialGroupChatMessages.clientId,
   body: socialGroupChatMessages.body,
+  replyToId: socialGroupChatMessages.replyToId,
   attachments: socialGroupChatMessages.attachments,
   createdAt: socialGroupChatMessages.createdAt,
   expiresAt: socialGroupChatMessages.expiresAt,
@@ -188,18 +190,64 @@ async function displayMessage(
     })),
     canDelete: row.actorId === viewer || moderates(role),
     canReact: true,
+    replyTo: row.replyToId ? { id: row.replyToId, available: false } : null,
   };
+}
+
+async function displayMessages(
+  rows: MessageRow[],
+  viewer: string,
+  role: GroupChatRoom['role'],
+  hidden: string[],
+  reader: Reader
+): Promise<GroupChatMessage[]> {
+  const ids = [
+    ...new Set(rows.flatMap((row) => (row.replyToId ? [row.replyToId] : []))),
+  ];
+  const originals = ids.length
+    ? await messageQuery(reader).where(
+        and(
+          inArray(socialGroupChatMessages.id, ids),
+          inArray(
+            socialGroupChatMessages.groupId,
+            rows.map((row) => row.groupId)
+          ),
+          visibleMessages(viewer, hidden, new Date())
+        )
+      )
+    : [];
+  const byId = new Map(originals.map((row) => [row.id, row]));
+  return Promise.all(
+    rows.map(async (row) => {
+      const message = await displayMessage(row, viewer, role);
+      const original = row.replyToId ? byId.get(row.replyToId) : undefined;
+      if (original?.groupId === row.groupId) {
+        message.replyTo = chatReplyPreview(
+          await displayMessage(original, viewer, role)
+        );
+      }
+      return message;
+    })
+  );
 }
 
 function parseInput(value: unknown): GroupChatInput | Failure {
   if (
     !isRecord(value) ||
     Object.keys(value).some(
-      (key) => !['clientId', 'content', 'attachments'].includes(key)
+      (key) =>
+        !['clientId', 'content', 'attachments', 'replyToId'].includes(key)
     )
   ) {
     return fail('Invalid message fields.', 400);
   }
+  if (
+    value.replyToId !== undefined &&
+    (typeof value.replyToId !== 'string' ||
+      value.replyToId.length === 0 ||
+      value.replyToId.length > 128)
+  )
+    return fail('Invalid reply message.', 400);
   if (
     typeof value.clientId !== 'string' ||
     !/^[A-Za-z0-9_-]{8,128}$/.test(value.clientId)
@@ -293,7 +341,14 @@ function parseInput(value: unknown): GroupChatInput | Failure {
   const content = value.content.trim();
   if (!content && attachments.length === 0)
     return fail('Write a message or choose an attachment.', 400);
-  return { clientId: value.clientId, content, attachments };
+  return {
+    clientId: value.clientId,
+    content,
+    attachments,
+    ...(typeof value.replyToId === 'string'
+      ? { replyToId: value.replyToId }
+      : {}),
+  };
 }
 
 interface Cursor {
@@ -419,8 +474,12 @@ export async function readGroupChat(
     const hasMore = rows.length > limit;
     const page = rows.slice(0, limit);
     const nextCursor = hasMore ? cursorFor(page[page.length - 1]) : null;
-    const messages = await Promise.all(
-      page.reverse().map((row) => displayMessage(row, actorId, group.role))
+    const messages = await displayMessages(
+      page.reverse(),
+      actorId,
+      group.role,
+      hidden,
+      tx
     );
     const reactions = await readChatReactions(
       'group',
@@ -452,6 +511,7 @@ export async function sendGroupChatMessage(
 ): Promise<Result<GroupChatMessage>> {
   const input = parseInput(value);
   if ('success' in input) return input;
+  const hidden = await getHiddenActorIds(actorId);
   const result = await db.transaction(async (tx) => {
     // Lock the author before membership so account deletion cannot strand a
     // write waiting on the same actor whose membership this transaction holds.
@@ -459,6 +519,32 @@ export async function sendGroupChatMessage(
     const group = await roomFor(handle, actorId, tx);
     if (!group) return fail();
     const now = new Date();
+    if (input.replyToId) {
+      const [existing] = await tx
+        .select({ id: socialGroupChatMessages.id })
+        .from(socialGroupChatMessages)
+        .where(
+          and(
+            eq(socialGroupChatMessages.groupId, group.id),
+            eq(socialGroupChatMessages.actorId, actorId),
+            eq(socialGroupChatMessages.clientId, input.clientId)
+          )
+        )
+        .limit(1);
+      if (!existing) {
+        const [original] = await messageQuery(tx)
+          .where(
+            and(
+              eq(socialGroupChatMessages.id, input.replyToId),
+              eq(socialGroupChatMessages.groupId, group.id),
+              visibleMessages(actorId, hidden, now)
+            )
+          )
+          .limit(1)
+          .for('share', { of: socialGroupChatMessages });
+        if (!original) return fail('That message is no longer available.');
+      }
+    }
     const [inserted] = await tx
       .insert(socialGroupChatMessages)
       .values({
@@ -466,6 +552,7 @@ export async function sendGroupChatMessage(
         actorId,
         clientId: input.clientId,
         body: input.content,
+        replyToId: input.replyToId ?? null,
         attachments: input.attachments ?? [],
         createdAt: now,
         expiresAt: new Date(
@@ -486,7 +573,8 @@ export async function sendGroupChatMessage(
         deletedAt: socialGroupChatMessages.deletedAt,
         expiresAt: socialGroupChatMessages.expiresAt,
         samePayload: sql<boolean>`${socialGroupChatMessages.body} = ${input.content}
-        AND ${socialGroupChatMessages.attachments} = ${JSON.stringify(input.attachments ?? [])}::jsonb`,
+        AND ${socialGroupChatMessages.attachments} = ${JSON.stringify(input.attachments ?? [])}::jsonb
+        AND ${socialGroupChatMessages.replyToId} IS NOT DISTINCT FROM ${input.replyToId ?? null}::text`,
       })
       .from(socialGroupChatMessages)
       .where(
@@ -511,7 +599,7 @@ export async function sendGroupChatMessage(
     if (!row) throw new Error('Stored group message could not be read.');
     return {
       success: true as const,
-      data: await displayMessage(row, actorId, group.role),
+      data: (await displayMessages([row], actorId, group.role, hidden, tx))[0],
       inserted: !!inserted,
     };
   });

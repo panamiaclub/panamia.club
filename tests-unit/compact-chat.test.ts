@@ -7,6 +7,7 @@ import {
   messageDraftAttachments,
   messageDraftCanSend,
   messageDraftPreview,
+  currentChatReply,
 } from '@/app/messages/_lib/workspace';
 import {
   CHAT_PHOTO_MAX_BYTES,
@@ -17,6 +18,7 @@ import {
   voiceNoteError,
   voiceNoteRecordingType,
 } from '@/lib/media/voice-notes';
+import { chatReplyPreview } from '@/lib/chat';
 
 const photo = {
   type: 'image',
@@ -59,6 +61,74 @@ describe('chat account locality', () => {
 });
 
 describe('compact chat drafts', () => {
+  it('uses compact plaintext and generic attachment labels for quoted originals', () => {
+    const message = {
+      id: 'original',
+      actor: {
+        id: 'bob',
+        username: 'bob',
+        domain: 'chat.invalid',
+        name: 'Bob',
+      },
+      content: '<p>Hello <strong>neighbors</strong> &amp; friends!</p>',
+    };
+    assert.deepEqual(chatReplyPreview(message), {
+      id: 'original',
+      available: true,
+      sender: 'Bob',
+      text: 'Hello neighbors & friends!',
+    });
+    const long = chatReplyPreview({ ...message, content: 'a'.repeat(200) });
+    assert.ok(long.available);
+    assert.equal(long.text.length, 160);
+    for (const [type, mediaType, text] of [
+      ['image', 'image/jpeg', 'Photo'],
+      ['image', 'image/gif', 'GIF'],
+      ['audio', 'audio/mp4', 'Voice note'],
+      ['video', 'video/mp4', 'Video'],
+    ]) {
+      assert.deepEqual(
+        chatReplyPreview({
+          ...message,
+          content: '',
+          attachments: [{ type, mediaType }],
+        }),
+        { id: 'original', available: true, sender: 'Bob', text }
+      );
+    }
+    const replyTo = chatReplyPreview(message);
+    assert.equal(
+      messageDraftCanSend({ ...EMPTY_MESSAGE_DRAFT, replyTo }),
+      false
+    );
+    assert.equal(
+      messageDraftCanSend({ ...EMPTY_MESSAGE_DRAFT, replyTo, text: 'Answer' }),
+      true
+    );
+    assert.deepEqual(currentChatReply(replyTo, []), {
+      id: message.id,
+      available: false,
+    });
+    assert.deepEqual(
+      currentChatReply(replyTo, [
+        {
+          ...message,
+          published: new Date(),
+          expiresAt: new Date(Date.now() - 1_000),
+        },
+      ]),
+      { id: message.id, available: false }
+    );
+    assert.deepEqual(
+      chatReplyPreview({ ...message, contentWarning: 'Sensitive' }),
+      {
+        id: message.id,
+        available: true,
+        sender: 'Bob',
+        text: 'Message with content warning',
+      }
+    );
+  });
   const voice = { type: 'audio', mediaType: 'audio/mp4', url: '/voice.m4a' };
 
   it('sends an uploaded voice note without text and keeps recording/upload failures out of sends', () => {

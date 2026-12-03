@@ -23,6 +23,7 @@ import {
 import styles from '@/components/messages/workspace.module.css';
 import {
   GROUP_CHAT_UNAVAILABLE,
+  chatReplyPreview,
   type ChatMessage,
   type GroupChatOutgoing,
   type GroupChatRoom,
@@ -37,6 +38,7 @@ import {
 } from '../_lib/group-chat-query';
 import {
   conversationUnavailable,
+  currentChatReply,
   EMPTY_MESSAGE_DRAFT,
   messageError,
   messageDraftAttachments,
@@ -99,6 +101,7 @@ export function useGroupChatState(
         clientId: message.clientId,
         content: message.content,
         attachments: message.attachments,
+        replyToId: message.replyTo?.id ?? undefined,
       });
       if (
         posted.actor.id !== viewerActorId ||
@@ -169,6 +172,7 @@ export function useGroupChatState(
       content: draft.text.trim(),
       published: new Date().toISOString(),
       delivery: 'sending',
+      replyTo: draft.replyTo,
       ...(attachments.length ? { attachments } : {}),
     };
     setOutgoing((current) => [...current, message]);
@@ -314,6 +318,10 @@ export function GroupConversation({
         onRetry={state.retry}
         canRetry={!unavailable}
         isSending={state.sending.has(handle)}
+        onReply={(message) => {
+          state.changeDraft(handle, { replyTo: chatReplyPreview(message) });
+          inputRef.current?.focus();
+        }}
         onRemoveMessage={(message) => {
           setDeletionError(null);
           deleteTriggerRef.current =
@@ -345,7 +353,7 @@ export function GroupConversation({
         key={`group-composer-${handle}`}
         canSend="allow"
         counterpartyName={room.name}
-        draft={draft}
+        draft={{ ...draft, replyTo: currentChatReply(draft.replyTo, messages) }}
         onChange={(patch) => state.changeDraft(handle, patch)}
         onSend={() => state.send(room)}
         isSending={state.sending.has(handle)}

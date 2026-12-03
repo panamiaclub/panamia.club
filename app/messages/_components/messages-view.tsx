@@ -1,5 +1,7 @@
 'use client';
 
+import { chatReplyPreview } from '@/lib/chat';
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, MessageCircle, ShieldCheck } from 'lucide-react';
@@ -35,6 +37,7 @@ import { useDmSocket } from '../_lib/use-dm-socket';
 import { remoteHost } from '../_lib/format';
 import {
   conversationUnavailable,
+  currentChatReply,
   EMPTY_MESSAGE_DRAFT,
   messageError,
   messageDraftAttachments,
@@ -356,6 +359,7 @@ function MessagesWorkspace({
         recipientActorId: message.recipientActorId,
         content: message.content,
         attachments: message.attachments,
+        replyToId: message.replyTo?.id ?? undefined,
       });
       setOutgoing((current) =>
         current.map((entry) =>
@@ -406,6 +410,7 @@ function MessagesWorkspace({
       ...(attachments.length ? { attachments } : {}),
       published: new Date().toISOString(),
       delivery: 'sending',
+      replyTo: draft.replyTo,
     };
     setOutgoing((current) => [...current, message]);
     setDrafts((current) => ({
@@ -558,6 +563,21 @@ function MessagesWorkspace({
                 }
                 onRetry={handleRetry}
                 canRetry={canReply}
+                onReply={
+                  canReply
+                    ? (message) => {
+                        if (!activeActorId) return;
+                        setDrafts((current) => ({
+                          ...current,
+                          [activeActorId]: {
+                            ...(current[activeActorId] ?? EMPTY_MESSAGE_DRAFT),
+                            replyTo: chatReplyPreview(message),
+                          },
+                        }));
+                        inputRef.current?.focus();
+                      }
+                    : undefined
+                }
                 isSending={isSending}
                 refreshError={
                   thread.isError
@@ -603,7 +623,13 @@ function MessagesWorkspace({
                     thread.data.counterparty.name ||
                     thread.data.counterparty.username
                   }
-                  draft={draft}
+                  draft={{
+                    ...draft,
+                    replyTo: currentChatReply(
+                      draft.replyTo,
+                      thread.data.messages
+                    ),
+                  }}
                   onChange={(patch) => {
                     if (!activeActorId) return;
                     setDrafts((current) => ({

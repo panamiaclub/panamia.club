@@ -1056,6 +1056,32 @@
   flex: none;
 }
 
+.replyQuote {
+  margin: 0 0 6px;
+  padding: 5px 8px;
+  border-left: 3px solid currentColor;
+  border-radius: 4px;
+  background: rgb(128 128 128 / 0.12);
+  font-size: 12px;
+  line-height: 17px;
+  overflow-wrap: anywhere;
+}
+
+.replyQuote strong,
+.replyQuote span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.composerReply {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
 .conversationHeader {
   min-height: 64px;
   padding: 8px 16px;

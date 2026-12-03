@@ -5,6 +5,7 @@ import {
   type Route,
   type WebSocketRoute,
 } from '@playwright/test';
+import { chatReplyPreview } from '@/lib/chat';
 import type {
   ChatMessage,
   GroupChatInput,
@@ -413,6 +414,10 @@ async function openGroupChat(page: Page, options: FixtureOptions = {}) {
               .replace(/\n/g, '<br>');
             message = makeMessage(handle, actor, `<p>${escaped}</p>`);
             message.clientId = input.clientId;
+            const original = messages[handle].find(
+              (entry) => entry.id === input.replyToId
+            );
+            message.replyTo = original ? chatReplyPreview(original) : null;
             message.attachments = input.attachments?.map(
               (attachment, index) => ({
                 ...attachment,
@@ -536,6 +541,51 @@ async function openGroupChat(page: Page, options: FixtureOptions = {}) {
     makeMessage,
   };
 }
+
+test('quoted group replies survive failed sends and stay isolated from other rooms', async ({
+  page,
+}) => {
+  const fixture = await openGroupChat(page, { failSends: 1 });
+  const original = fixture.messages.garden[2];
+  const originalBubble = page
+    .locator(`[data-chat-message-id="${original.id}"]`)
+    .locator('..');
+  await originalBubble
+    .getByRole('button', { name: 'Message actions', exact: true })
+    .click();
+  await page.getByRole('menuitem', { name: 'Reply', exact: true }).click();
+  await expect(compose(page)).toBeFocused();
+  await expect(
+    page.getByRole('button', { name: 'Cancel reply' })
+  ).toBeVisible();
+  await groupRow(page, 'Print Workshop').click();
+  await expect(page.getByRole('button', { name: 'Cancel reply' })).toHaveCount(
+    0
+  );
+  await groupRow(page, 'Garden Crew').click();
+  await compose(page).fill('I will bring water.');
+  await compose(page).press('Enter');
+  await expect(
+    page.getByRole('button', { name: 'Retry', exact: true })
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect.poll(() => fixture.posts.length).toBe(2);
+  expect(fixture.posts[0].input).toEqual(fixture.posts[1].input);
+  expect(fixture.posts[1].input.replyToId).toBe(original.id);
+  await expect(
+    log(page).getByText('I will bring water.', { exact: true })
+  ).toHaveCount(1);
+  await groupRow(page, 'Print Workshop').click();
+  await groupRow(page, 'Garden Crew').click();
+  await expect(log(page).getByRole('blockquote')).toContainText('Mart Ruiz');
+  await expect(log(page).getByRole('blockquote')).toContainText(
+    'I will bring the seedlings.'
+  );
+  await page.reload();
+  await expect(log(page).getByRole('blockquote')).toContainText(
+    'I will bring the seedlings.'
+  );
+});
 
 test('opens a members-only group chat from Messages with real sender names and one mailbox', async ({
   page,
@@ -824,12 +874,14 @@ test('offers member and moderator deletion only where allowed and keeps failed r
   const id = fixture.messages.garden[0].id;
   const trigger = log(page)
     .locator(`[data-chat-message-id="${id}"]`)
-    .getByRole('button', { name: 'Delete message' });
+    .getByRole('button', { name: 'Message actions' });
   await trigger.click();
+  await page.getByRole('menuitem', { name: 'Delete message' }).click();
   const dialog = page.getByRole('alertdialog');
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(trigger).toBeFocused();
   await trigger.click();
+  await page.getByRole('menuitem', { name: 'Delete message' }).click();
   await dialog
     .getByRole('button', { name: 'Remove message', exact: true })
     .click();
@@ -850,11 +902,14 @@ test('offers member and moderator deletion only where allowed and keeps failed r
   const other = fixture.messages.garden.find(
     (message) => message.actor.id === fixture.mart.id
   )!;
+  await log(page)
+    .locator(`[data-chat-message-id="${other.id}"]`)
+    .getByRole('button', { name: 'Message actions' })
+    .click();
   await expect(
-    log(page)
-      .locator(`[data-chat-message-id="${other.id}"]`)
-      .getByRole('button', { name: 'Delete message' })
+    page.getByRole('menuitem', { name: 'Delete message' })
   ).toHaveCount(0);
+  await page.keyboard.press('Escape');
 });
 
 test('loads older messages without counting them as incoming or moving the reading anchor', async ({

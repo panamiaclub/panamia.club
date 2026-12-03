@@ -29,6 +29,7 @@ import { nativePlatform } from '@/lib/mobile/native';
 import { VoiceNoteRecorder } from './voice-note-recorder';
 import { VoiceNotePlayer } from '@/components/social/VoiceNotePlayer';
 import { uploadVoiceNote } from '../_lib/voice-notes';
+import { ReplyQuote } from './reply-quote';
 
 export function Composer({
   canSend,
@@ -183,6 +184,25 @@ export function Composer({
 
   return (
     <footer className={`${styles.composer} ${styles.compactComposer}`}>
+      {draft.replyTo && (
+        <div className={styles.composerReply}>
+          <div className="min-w-0 flex-1" role="status">
+            <span className="text-xs font-bold">Replying to</span>
+            <ReplyQuote reply={draft.replyTo} />
+          </div>
+          <button
+            type="button"
+            className={styles.iconButton}
+            aria-label="Cancel reply"
+            onClick={() => {
+              onChange({ replyTo: null });
+              inputRef.current?.focus();
+            }}
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+      )}
       {pickerOpen && (
         <GifPicker
           onPick={pick}

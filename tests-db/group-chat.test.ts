@@ -34,6 +34,7 @@ mock.module(import.meta.resolve('../lib/federation/domain.ts'), {
 });
 
 const chat = await import('@/lib/server/group-chat');
+const { createStatus } = await import('@/lib/federation/wrappers/status');
 const { getDmStream } = await import('@/lib/dm-stream');
 const { GET: listRoute } =
   await import('../app/api/social/messages/groups/route');
@@ -123,6 +124,10 @@ before(async () => {
         .join(', ')})`
     );
   }
+  await pg.exec(`
+    ALTER TABLE social_statuses ALTER COLUMN is_draft SET DEFAULT false;
+    ALTER TABLE social_dm_requests ALTER COLUMN state SET DEFAULT 'pending';
+  `);
   await pg.exec(
     await readFile(
       new URL('../drizzle/0044_social_groups.sql', import.meta.url),
@@ -138,6 +143,12 @@ before(async () => {
   await pg.exec(
     await readFile(
       new URL('../drizzle/0079_chat_reactions.sql', import.meta.url),
+      'utf8'
+    )
+  );
+  await pg.exec(
+    await readFile(
+      new URL('../drizzle/0083_chat_replies.sql', import.meta.url),
       'utf8'
     )
   );
@@ -628,6 +639,212 @@ describe('native group chat input and moderation', () => {
       assert.equal(result.success, false);
       if (!result.success) assert.equal(result.status, 400);
     }
+  });
+});
+
+describe('private quoted replies', () => {
+  it('resolves group originals outside the current page and preserves retry identity after deletion', async () => {
+    const original = await send('Hello **neighbors**!', 'bob');
+    const payload = { ...input('Agreed'), replyToId: original.id };
+    const result = await chat.sendGroupChatMessage('garden', 'alice', payload);
+    assert.ok(result.success);
+    const read = await chat.readGroupChat('garden', 'alice', { limit: 1 });
+    assert.ok(read.success);
+    assert.deepEqual(read.data.messages[0].replyTo, {
+      id: original.id,
+      available: true,
+      sender: 'bob',
+      text: 'Hello neighbors!',
+    });
+    await chat.deleteGroupChatMessage('garden', 'bob', original.id);
+    const retry = await chat.sendGroupChatMessage('garden', 'alice', payload);
+    assert.ok(retry.success);
+    assert.equal(retry.data.id, result.data.id);
+    assert.deepEqual(retry.data.replyTo, { id: original.id, available: false });
+    const changed = await chat.sendGroupChatMessage('garden', 'alice', {
+      ...payload,
+      replyToId: 'another-message',
+    });
+    assert.equal(changed.success, false);
+    if (!changed.success) assert.equal(changed.status, 409);
+  });
+
+  it('rejects forged quotes, wrong-room targets, unavailable originals and unauthorized members', async () => {
+    const original = await send('Private original', 'bob');
+    for (const [handle, actor, patch] of [
+      ['open-room', 'alice', {}],
+      ['garden', 'stranger', {}],
+      ['garden', 'pending', {}],
+      ['garden', 'banned', {}],
+      ['garden', 'alice', { replyTo: { sender: 'forged', text: 'forged' } }],
+      ['garden', 'alice', { replyToId: 3 }],
+    ] as const) {
+      assert.equal(
+        (
+          await chat.sendGroupChatMessage(handle, actor, {
+            ...input(),
+            replyToId: original.id,
+            ...patch,
+          })
+        ).success,
+        false
+      );
+    }
+    await db.insert(schema.socialBlocks).values({
+      actorId: 'alice',
+      targetActorId: 'bob',
+      kind: 'block',
+    });
+    assert.equal(
+      (
+        await chat.sendGroupChatMessage('garden', 'alice', {
+          ...input(),
+          replyToId: original.id,
+        })
+      ).success,
+      false
+    );
+    await db.delete(schema.socialBlocks);
+    await db
+      .update(schema.socialGroupChatMessages)
+      .set({ expiresAt: new Date(Date.now() - 1_000) })
+      .where(eq(schema.socialGroupChatMessages.id, original.id));
+    assert.equal(
+      (
+        await chat.sendGroupChatMessage('garden', 'alice', {
+          ...input(),
+          replyToId: original.id,
+        })
+      ).success,
+      false
+    );
+  });
+
+  it('removes expired and blocked original previews from otherwise visible group replies', async () => {
+    const original = await send('Private original', 'bob');
+    const result = await chat.sendGroupChatMessage('garden', 'alice', {
+      ...input('Reply stays'),
+      replyToId: original.id,
+    });
+    assert.ok(result.success);
+    await db.insert(schema.socialBlocks).values({
+      actorId: 'alice',
+      targetActorId: 'bob',
+      kind: 'mute',
+    });
+    let read = await chat.readGroupChat('garden', 'alice');
+    assert.ok(read.success);
+    assert.deepEqual(read.data.messages[0].replyTo, {
+      id: original.id,
+      available: false,
+    });
+    await db.delete(schema.socialBlocks);
+    await db
+      .update(schema.socialGroupChatMessages)
+      .set({ expiresAt: new Date(Date.now() - 1_000) })
+      .where(eq(schema.socialGroupChatMessages.id, original.id));
+    read = await chat.readGroupChat('garden', 'alice');
+    assert.ok(read.success);
+    assert.deepEqual(read.data.messages[0].replyTo, {
+      id: original.id,
+      available: false,
+    });
+  });
+
+  const direct = (
+    content: string,
+    from = 'alice',
+    to = 'bob',
+    replyToId?: string
+  ) =>
+    createStatus(from, content, undefined, replyToId, 'direct', undefined, [
+      to,
+    ]);
+  const readDirect = async () => {
+    const response = await directThreadRoute.GET(request('GET'), {
+      params: Promise.resolve({ actorId: 'bob' }),
+    });
+    assert.equal(response.status, 200);
+    return (await response.json()).data.messages;
+  };
+
+  it('persists DM references without copying the quote and hides expired/deleted originals', async () => {
+    const original = await direct('Original **message**');
+    assert.ok(original.success);
+    const result = await direct(
+      'My answer',
+      'alice',
+      'bob',
+      original.status.id
+    );
+    assert.ok(result.success);
+    assert.equal(result.status.content, '<p>My answer</p>');
+    let messages = await readDirect();
+    assert.deepEqual(messages[1].replyTo, {
+      id: original.status.id,
+      available: true,
+      sender: 'alice',
+      text: 'Original message',
+    });
+    await db
+      .update(schema.socialStatuses)
+      .set({ expiresAt: new Date(Date.now() - 1_000) })
+      .where(eq(schema.socialStatuses.id, original.status.id));
+    messages = await readDirect();
+    assert.deepEqual(messages[0].replyTo, {
+      id: original.status.id,
+      available: false,
+    });
+    await db
+      .delete(schema.socialStatuses)
+      .where(eq(schema.socialStatuses.id, original.status.id));
+    messages = await readDirect();
+    assert.equal(messages[0].replyTo.available, false);
+  });
+
+  it('requires the exact DM conversation and consent and forbids public replies to DMs', async () => {
+    const original = await direct('Only for Bob');
+    assert.ok(original.success);
+    assert.equal(
+      (await direct('Wrong room', 'alice', 'moderator', original.status.id))
+        .success,
+      false
+    );
+    assert.equal(
+      (await direct('Not mine', 'stranger', 'bob', original.status.id)).success,
+      false
+    );
+    assert.equal(
+      (
+        await createStatus(
+          'alice',
+          'Public',
+          undefined,
+          original.status.id,
+          'public'
+        )
+      ).success,
+      false
+    );
+    assert.equal(
+      (await direct('Pending request', 'bob', 'alice', original.status.id))
+        .success,
+      false
+    );
+    await db.delete(schema.socialDmRequests);
+    assert.equal(
+      (await direct('Accepted', 'bob', 'alice', original.status.id)).success,
+      true
+    );
+    await db.insert(schema.socialBlocks).values({
+      actorId: 'bob',
+      targetActorId: 'alice',
+      kind: 'block',
+    });
+    assert.equal(
+      (await direct('Blocked', 'alice', 'bob', original.status.id)).success,
+      false
+    );
   });
 });
 

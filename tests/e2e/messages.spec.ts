@@ -10,6 +10,7 @@ import type { SocialActorDisplay, SocialStatusDisplay } from '@/lib/interfaces';
 import type { DraftAttachment } from '@/lib/query/social';
 import {
   CHAT_REACTIONS,
+  chatReplyPreview,
   type ChatMessage,
   type GroupChatMessage,
   type GroupChatRoom,
@@ -43,6 +44,7 @@ interface DirectMessagePost {
   visibility: string;
   recipientActorIds: string[];
   attachments?: DraftAttachment[];
+  inReplyTo?: string;
 }
 
 interface FixtureOptions {
@@ -100,7 +102,7 @@ async function openMessages(page: Page, options: FixtureOptions = {}) {
     sofia: actor('sofia', 'Sofia Morales'),
   };
   type FixtureMessage = SocialStatusDisplay &
-    Pick<ChatMessage, 'canReact' | 'reactions'>;
+    Pick<ChatMessage, 'canReact' | 'reactions' | 'replyTo'>;
   const messages: Record<string, FixtureMessage[]> = {};
   const makeMessage = (
     id: string,
@@ -591,6 +593,10 @@ async function openMessages(page: Page, options: FixtureOptions = {}) {
           ...value,
           id: `${status.id}-attachment-${index}`,
         }));
+        const original = messages[recipientActorId].find(
+          (message) => message.id === submitted.inReplyTo
+        );
+        status.replyTo = original ? chatReplyPreview(original) : null;
         messages[recipientActorId].push(status);
         if (state.deferAcknowledgements) state.hiddenStatusIds.add(status.id);
         await json(route, { success: true, data: { status } });
@@ -671,6 +677,74 @@ async function openMessages(page: Page, options: FixtureOptions = {}) {
     notifyGroup,
   };
 }
+
+test('quoted DM replies keep per-chat selection, cancellation, retry and refreshed previews', async ({
+  page,
+}) => {
+  const fixture = await openMessages(page, { failSends: 1 });
+  const original = page
+    .locator('[data-chat-message-id="last-existing"]')
+    .locator('..');
+  await original
+    .getByRole('button', { name: 'Message actions', exact: true })
+    .click();
+  await page.getByRole('menuitem', { name: 'Reply', exact: true }).click();
+  await expect(input(page)).toBeFocused();
+  const composer = page.locator('footer').filter({ has: input(page) });
+  await expect(composer.getByRole('blockquote')).toContainText(
+    'See you Saturday!'
+  );
+  await row(page, 'Bee Maria').click();
+  await expect(page.getByRole('button', { name: 'Cancel reply' })).toHaveCount(
+    0
+  );
+  await row(page, 'J. Downs').click();
+  await expect(
+    page.getByRole('button', { name: 'Cancel reply' })
+  ).toBeVisible();
+  await input(page).fill('My quoted answer');
+  await page.getByRole('button', { name: 'Cancel reply' }).click();
+  await expect(input(page)).toHaveValue('My quoted answer');
+  await original
+    .getByRole('button', { name: 'Message actions', exact: true })
+    .click();
+  await page.getByRole('menuitem', { name: 'Reply', exact: true }).click();
+  await input(page).press('Enter');
+  await expect(
+    page.getByRole('button', { name: 'Retry', exact: true })
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cancel reply' })).toHaveCount(
+    0
+  );
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect.poll(() => fixture.posts.length).toBe(2);
+  expect(fixture.posts.map((post) => post.inReplyTo)).toEqual([
+    'last-existing',
+    'last-existing',
+  ]);
+  expect(fixture.posts.every((post) => !('replyTo' in post))).toBe(true);
+  await expect(
+    history(page).getByText('My quoted answer', { exact: true })
+  ).toHaveCount(1);
+  await row(page, 'Bee Maria').click();
+  await row(page, 'J. Downs').click();
+  await expect(history(page).getByRole('blockquote')).toContainText('J. Downs');
+  await expect(history(page).getByRole('blockquote')).toContainText(
+    'See you Saturday!'
+  );
+  await page.reload();
+  await expect(history(page).getByRole('blockquote')).toContainText(
+    'See you Saturday!'
+  );
+  fixture.messages.jdowns.at(-1)!.replyTo = {
+    id: 'last-existing',
+    available: false,
+  };
+  fixture.notify('jdowns');
+  await expect(history(page).getByRole('blockquote')).toHaveText(
+    'Original message unavailable'
+  );
+});
 
 test('iOS chat keyboard accessory follows composer focus and restores other fields @native', async ({
   page,
@@ -1313,7 +1387,10 @@ test('reports an incoming message in-app without exposing an attachment picker',
   await row(page, 'J. Downs').click();
   await history(page)
     .locator('[data-chat-message-id="last-existing"]')
-    .getByRole('button', { name: 'Report message', exact: true })
+    .getByRole('button', { name: 'Message actions', exact: true })
+    .click();
+  await page
+    .getByRole('menuitem', { name: 'Report message', exact: true })
     .click();
   const report = page.getByRole('dialog', {
     name: 'Report a safety concern',

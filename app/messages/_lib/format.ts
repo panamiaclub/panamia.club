@@ -18,9 +18,10 @@ import {
   isToday,
   isYesterday,
 } from 'date-fns';
-import type { SocialActorDisplay, SocialStatusDisplay } from '@/lib/interfaces';
+import type { SocialActorDisplay } from '@/lib/interfaces';
 import type { ChatMessage } from '@/lib/chat';
-import { isAudioAttachment } from '@/lib/media/attachments';
+import { plainTextSnippet, attachmentLabel } from '@/lib/chat';
+export { plainTextSnippet, attachmentLabel } from '@/lib/chat';
 
 export function toDate(value: string | Date | null | undefined): Date | null {
   if (!value) return null;
@@ -126,38 +127,6 @@ export function remoteHost(
  * row buys nothing, and a nested anchor inside a button is invalid besides.
  * Transcript bubbles go through SafeHtml, which is the sanctioned path.
  */
-export function plainTextSnippet(html: string): string {
-  return html
-    .replace(/<br\s*\/?>/gi, ' ')
-    .replace(/<\/p>/gi, ' ')
-    .replace(/<[^>]*>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-/** What to call a message that is only an attachment. */
-export function attachmentLabel(
-  attachments: SocialStatusDisplay['attachments']
-): string {
-  const first = attachments?.[0];
-  if (!first) return 'Message';
-  if (isAudioAttachment(first)) return 'Voice note';
-
-  const mediaType = (first.mediaType ?? '').toLowerCase();
-  const type = (first.type ?? '').toLowerCase();
-
-  if (mediaType === 'image/gif') return 'GIF';
-  if (type === 'video' || mediaType.startsWith('video/')) return 'Video';
-  if (type === 'image' || mediaType.startsWith('image/')) return 'Photo';
-  return 'Attachment';
-}
-
 export function conversationSnippet(
   message: ChatMessage,
   viewerActorId: string | null
