@@ -6,6 +6,7 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { getTableConfig } from 'drizzle-orm/pg-core';
 import { eq } from 'drizzle-orm';
 import * as schema from '@/lib/schema';
+import { CHAT_REACTIONS } from '@/lib/chat';
 
 const pg = new PGlite();
 const db = drizzle(pg, { schema });
@@ -149,6 +150,12 @@ before(async () => {
   await pg.exec(
     await readFile(
       new URL('../drizzle/0083_chat_replies.sql', import.meta.url),
+      'utf8'
+    )
+  );
+  await pg.exec(
+    await readFile(
+      new URL('../drizzle/0084_expanded_chat_reactions.sql', import.meta.url),
       'utf8'
     )
   );
@@ -993,7 +1000,7 @@ describe('private chat reactions', () => {
     );
     viewer = 'alice';
     for (const body of [
-      { emoji: '🎉' },
+      { emoji: '🦄' },
       {},
       { emoji: '👍', actorId: 'bob' },
       { emoji: ['👍'] },
@@ -1042,6 +1049,40 @@ describe('private chat reactions', () => {
       notices.some(
         (notice) => notice.actorId === 'alice' && notice.payload.statusId === id
       )
+    );
+  });
+
+  it('saves and reads the entire curated palette through both authorized chat APIs', async () => {
+    const message = await send();
+    const id = await dm('expanded-palette');
+    for (const { emoji } of CHAT_REACTIONS) {
+      assert.equal((await direct(id, emoji)).status, 200, `DM ${emoji}`);
+      const response = await directThreadRoute.GET(request('GET'), {
+        params: Promise.resolve({ actorId: 'bob' }),
+      });
+      const body = await response.json();
+      assert.deepEqual(
+        body.data.messages.find((entry: { id: string }) => entry.id === id)
+          .reactions,
+        [{ emoji, count: 1, reacted: true }]
+      );
+      const responseGroup = await groupReactionRoute.PUT(
+        request('PUT', { emoji }),
+        {
+          params: Promise.resolve({ handle: 'garden', messageId: message.id }),
+        }
+      );
+      assert.equal(responseGroup.status, 200, `group ${emoji}`);
+      assert.deepEqual(await reactions(message.id), [
+        { emoji, count: 1, reacted: true },
+      ]);
+    }
+    await assert.rejects(
+      pg.query(
+        'UPDATE social_chat_reactions SET emoji = $1 WHERE status_id = $2',
+        ['🦄', id]
+      ),
+      /social_chat_reactions_emoji/
     );
   });
 

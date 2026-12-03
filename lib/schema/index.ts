@@ -25,7 +25,11 @@ import {
 } from 'drizzle-orm/pg-core';
 import { relations, sql } from 'drizzle-orm';
 import { createId } from '@paralleldrive/cuid2';
-import type { ChatAttachment, ChatReactionEmoji } from '@/lib/chat';
+import {
+  CHAT_REACTIONS,
+  type ChatAttachment,
+  type ChatReactionEmoji,
+} from '@/lib/chat';
 import type { ListingRefreshState } from '@/lib/listing-refresh';
 
 // =============================================================================
@@ -2439,7 +2443,11 @@ export const socialChatReactions = pgTable(
     ),
     check(
       'social_chat_reactions_emoji',
-      sql`${table.emoji} IN ('👍', '❤️', '😂', '😮', '😢', '🙏')`
+      sql`${table.emoji} IN (${sql.raw(
+        CHAT_REACTIONS.map(
+          ({ emoji }) => `'${emoji.replace(/'/g, "''")}'`
+        ).join(', ')
+      )})`
     ),
   ]
 ).enableRLS();

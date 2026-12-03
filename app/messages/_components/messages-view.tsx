@@ -2,7 +2,14 @@
 
 import { chatReplyPreview } from '@/lib/chat';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import Link from 'next/link';
 import { ArrowLeft, MessageCircle, ShieldCheck } from 'lucide-react';
 import styles from '@/components/messages/workspace.module.css';
@@ -105,6 +112,7 @@ function MessagesWorkspace({
   const previousInitialSelection = useRef(initialSelection);
   const pendingInitialActor = useRef(initialActorId ?? null);
   const activeRowRef = useRef<HTMLButtonElement>(null);
+  const restoreListFocus = useRef(false);
   const listRef = useRef<HTMLElement>(null);
   const conversationRef = useRef<HTMLElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -328,9 +336,14 @@ function MessagesWorkspace({
     focusWhenLoaded.current = null;
     activate(inboxSelection(entry));
     setDetailOpen(true);
-    requestAnimationFrame(() =>
-      conversationRef.current?.focus({ preventScroll: true })
-    );
+    const focusOrigin = document.activeElement;
+    requestAnimationFrame(() => {
+      if (
+        document.activeElement === focusOrigin ||
+        document.activeElement === document.body
+      )
+        conversationRef.current?.focus({ preventScroll: true });
+    });
   };
 
   const changeView = (next: MessageFolder) => {
@@ -342,13 +355,17 @@ function MessagesWorkspace({
   };
 
   const backToList = useCallback(() => {
+    restoreListFocus.current = true;
     setDetailOpen(false);
-    requestAnimationFrame(() =>
-      (activeRowRef.current ?? listRef.current)?.focus({
-        preventScroll: true,
-      })
-    );
   }, []);
+
+  useLayoutEffect(() => {
+    if (detailOpen || !restoreListFocus.current) return;
+    restoreListFocus.current = false;
+    (activeRowRef.current ?? listRef.current)?.focus({
+      preventScroll: true,
+    });
+  }, [detailOpen]);
 
   useNativeConversation(detailOpen ? backToList : null);
 
