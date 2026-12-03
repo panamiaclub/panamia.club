@@ -4,6 +4,12 @@ The Capacitor shells use Apple APNs on iOS and Firebase Cloud Messaging HTTP v1
 on Android. No Firebase iOS SDK or third-party notification service is used.
 The website's desktop alerts are unchanged.
 
+Tapping a message push resolves the current recipient's accessible message and
+opens its sender's conversation at `/messages?to=<actorId>`, including older
+notifications saved with an `/updates` destination. Deleted, expired or
+no-longer-accessible messages fall back to the messages inbox without opening a
+conversation. Other notification types retain their saved destinations.
+
 ## Server deployment
 
 Apply `0080_native_push.sql` through `yarn db:migrate` before deploying the Worker.
