@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { installNativeApiFixtures } from './fixtures/native-app-api';
+import { expectMapCenter } from './fixtures/map-camera';
 import { NATIVE_BACK_BUTTON_EVENT } from '@/lib/mobile/native';
 import type { SearchResultsInterface } from '@/lib/query/directory';
 
@@ -658,6 +659,7 @@ for (const viewport of [
     }
     const canvas = map(page).locator('.maplibregl-canvas');
     const camera = map(page).locator('.dirsearch-mapcanvas[data-map-center]');
+    await expectMapCenter(camera, [25.94, -80.165]);
     const before = {
       bounds: await canvas.boundingBox(),
       center: await camera.getAttribute('data-map-center'),
@@ -806,7 +808,7 @@ for (const viewport of [
         )
     ).toBe(true);
     expect(await canvas.boundingBox()).toEqual(before.bounds);
-    expect(await camera.getAttribute('data-map-center')).toBe(before.center);
+    await expectMapCenter(camera, before.center!.split(',').map(Number));
     expect(await camera.getAttribute('data-map-zoom')).toBe(before.zoom);
     await category.click();
     await page
@@ -873,6 +875,7 @@ test('native Visit filters the complete directory without mistaking missing coor
     results.getByRole('heading', { name: '47 listings', exact: true })
   ).toBeVisible();
   await expect(results.locator('.maplibregl-marker button')).toHaveCount(26);
+  await expectMapCenter(camera, [25.78, -80.1865]);
   const before = {
     bounds: await canvas.boundingBox(),
     center: await camera.getAttribute('data-map-center'),
@@ -962,7 +965,7 @@ test('native Visit filters the complete directory without mistaking missing coor
     results.getByRole('heading', { name: '47 listings', exact: true })
   ).toBeVisible();
   expect(await canvas.boundingBox()).toEqual(before.bounds);
-  expect(await camera.getAttribute('data-map-center')).toBe(before.center);
+  await expectMapCenter(camera, before.center!.split(',').map(Number));
   expect(await camera.getAttribute('data-map-zoom')).toBe(before.zoom);
   await results
     .getByRole('button', { name: 'Visit business 46', exact: true })
@@ -1078,14 +1081,7 @@ test('native In map follows zoom, pan, and resizing while unlocated matches rema
   await page.goto('/d');
   const canvas = map(page).locator('.dirsearch-mapcanvas[data-map-bounds]');
   await expect(canvas).toHaveCount(1);
-  await expect
-    .poll(async () => {
-      const center = (await canvas.getAttribute('data-map-center'))!
-        .split(',')
-        .map(Number);
-      return Math.abs(center[1] + 80.2);
-    })
-    .toBeLessThan(0.000001);
+  await expectMapCenter(canvas, [25.8, -80.2]);
   for (let step = 0; step < 3; step++) {
     const zoom = Number(await canvas.getAttribute('data-map-zoom'));
     await map(page).locator('.maplibregl-canvas').press('Equal');

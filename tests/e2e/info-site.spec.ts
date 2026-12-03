@@ -1,3 +1,4 @@
+import { applicationAlerts } from './fixtures/alerts';
 import { test, expect, type Page } from '@playwright/test';
 import { INFO_LINKS, getInfoCanonicalUrl } from '../../lib/info-site';
 import en from '../../locales/en/info.json' with { type: 'json' };
@@ -208,7 +209,7 @@ for (const failure of ['duplicate', 'server', 'network'] as const) {
     await page
       .getByRole('button', { name: en.newsletter.submit, exact: true })
       .click();
-    await expect(page.getByRole('alert')).toContainText(
+    await expect(applicationAlerts(page)).toContainText(
       failure === 'duplicate' ? en.newsletter.duplicate : en.newsletter.failed
     );
     await expect(page.getByLabel('Email address', { exact: true })).toHaveValue(
@@ -227,7 +228,7 @@ test('a blocked security challenge has a visible error and disables signup', asy
     route.abort()
   );
   await page.goto('/info');
-  await expect(page.getByRole('alert')).toContainText(
+  await expect(applicationAlerts(page)).toContainText(
     en.newsletter.unavailable
   );
   await expect(

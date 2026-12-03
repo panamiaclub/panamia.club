@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import type { CalendarEntry } from '@/lib/query/social';
 import type { SocialStatusDisplay } from '@/lib/interfaces';
 import { calls, nativeBridge } from './fixtures/native-bridge';
+import { applicationAlerts } from './fixtures/alerts';
 
 test.use({
   launchOptions: {
@@ -631,9 +632,7 @@ test.describe('story camera', () => {
           exact: true,
         })
       ).toHaveCount(0, { timeout: 90_000 });
-      expect(await page.locator('[role="alert"]').allTextContents()).toEqual(
-        []
-      );
+      await expect(applicationAlerts(page)).toHaveCount(0);
       await expect(
         dialog.getByRole('button', { name: 'Post story', exact: true })
       ).toBeEnabled();

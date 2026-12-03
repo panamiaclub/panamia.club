@@ -78,6 +78,16 @@ fixture in `tests/app-router.ts` with `AppRouterContext.Provider`. Navigation
 during rendering fails explicitly; the fixture does not depend on a private
 router singleton being exported by vinext's navigation shim.
 
+For page-wide application error assertions, use `applicationAlerts(page)` from
+`tests/e2e/fixtures/alerts.ts`. It excludes only vinext's navigation announcer,
+which also has `role="alert"`. Keep narrower form/dialog/region alert locators
+when available; do not remove or hide the announcer to make tests pass.
+
+Map camera assertions must wait for the fixture's result center before capturing
+a baseline or sending zoom input. Marker creation does not mean the initial
+camera animation has finished. `expectMapCenter` compares numeric coordinates to
+six decimal places rather than comparing serialized floating-point strings.
+
 ## Test Coverage
 
 ### Public Navigation

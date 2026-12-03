@@ -1,3 +1,4 @@
+import { applicationAlerts } from './fixtures/alerts';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { BUSINESSES, SNAPSHOT_TIME } from '../../app/mock/admin-directory/data';
@@ -166,7 +167,7 @@ test('failed writes show an error without changing status; retry can succeed', a
   await page
     .getByRole('button', { name: 'Deactivate profile', exact: true })
     .click();
-  await expect(page.getByRole('alert')).toHaveText(
+  await expect(applicationAlerts(page)).toHaveText(
     'Visibility service unavailable.'
   );
   await expect(page.getByTestId('count-active')).toHaveText('10');
@@ -207,7 +208,7 @@ test('CSV download ignores table filters and reports export failures', async ({
   expect((await readFile(path!, 'utf8')).trim().split('\r\n')).toHaveLength(13);
   state.failExport(true);
   await page.getByRole('button', { name: 'Download businesses CSV' }).click();
-  await expect(page.getByRole('alert')).toContainText(
+  await expect(applicationAlerts(page)).toContainText(
     'Could not export directory businesses.'
   );
 });
@@ -217,7 +218,7 @@ test('failed loads show unavailable metrics, can retry, and do not export an emp
 }) => {
   const state = await fixtures(page, { readFails: true });
   await open(page);
-  await expect(page.getByRole('alert')).toContainText(
+  await expect(applicationAlerts(page)).toContainText(
     'Could not load directory businesses.'
   );
   await expect(page.getByTestId('count-all')).toHaveText('-');

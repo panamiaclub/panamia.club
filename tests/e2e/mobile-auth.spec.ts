@@ -1,3 +1,4 @@
+import { applicationAlerts } from './fixtures/alerts';
 import { test, expect, type Page } from '@playwright/test';
 import {
   mobileMagicLinkAppUrl,
@@ -92,7 +93,9 @@ test('native safety reports retain their draft after an error and submit without
   await expect(send).toBeEnabled();
   await send.click();
   await expect(
-    page.getByText('Safety reports are temporarily unavailable.')
+    page.getByText('Safety reports are temporarily unavailable.', {
+      exact: true,
+    })
   ).toBeVisible();
   await expect(dialog.getByLabel('What happened?')).toHaveValue(
     'Readiness test only; no real incident or illegal material.'
@@ -264,7 +267,7 @@ test.describe('dedicated app reviewer sign-in', () => {
         .fill('play-review@panamia.club');
       await page.getByLabel('Review account password').fill(password);
       await page.getByRole('button', { name: 'Sign in for review' }).click();
-      await expect(page.getByRole('alert')).toHaveText(
+      await expect(applicationAlerts(page)).toHaveText(
         'Invalid email or password.'
       );
       expect(requests).toEqual([
@@ -573,7 +576,7 @@ test.describe('app email-link handoff', () => {
   }) => {
     await nativeBridge(page);
     await page.goto('/signin/mobile');
-    await expect(page.getByRole('alert')).toContainText(
+    await expect(applicationAlerts(page)).toContainText(
       'We could not open this sign-in link'
     );
     await expect(
