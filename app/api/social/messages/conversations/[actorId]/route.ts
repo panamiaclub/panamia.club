@@ -25,6 +25,7 @@ import { socialDmRequests } from '@/lib/schema';
 import { isLocalActor } from '@/lib/federation/local-actor';
 import { getHiddenActorIds } from '@/lib/federation/wrappers/block-filter';
 import { readChatReactions } from '@/lib/server/chat-reactions';
+import { chatReplyPreview } from '@/lib/chat';
 import {
   getDirectConversation,
   evaluateDirectThreads,
@@ -127,6 +128,27 @@ export async function GET(
     viewerActorId,
     counterpartyActorId
   );
+  const replyIds = [
+    ...new Set(
+      messages.flatMap((message) =>
+        message.inReplyToId ? [message.inReplyToId] : []
+      )
+    ),
+  ];
+  const originals = replyIds.length
+    ? await getDirectConversation(
+        viewerActorId,
+        counterpartyActorId,
+        replyIds.length,
+        db,
+        replyIds
+      )
+    : [];
+  const byId = new Map(
+    originals
+      .filter((message) => message.type === 'Note')
+      .map((message) => [message.id, message])
+  );
   const [pendingRequest] = await db
     .select({ id: socialDmRequests.id })
     .from(socialDmRequests)
@@ -153,11 +175,24 @@ export async function GET(
     success: true,
     data: {
       counterparty,
-      messages: messages.map((message) => ({
-        ...message,
-        canReact,
-        reactions: reactions.get(message.id) ?? [],
-      })),
+      messages: messages.map((message) => {
+        const original = message.inReplyToId
+          ? byId.get(message.inReplyToId)
+          : undefined;
+        return {
+          ...message,
+          canReact,
+          canReply:
+            canSend === 'allow' && !pendingRequest && message.type === 'Note',
+          reactions: reactions.get(message.id) ?? [],
+          replyTo:
+            message.inReplyToId || message.inReplyToUri
+              ? original
+                ? chatReplyPreview(original)
+                : { id: message.inReplyToId, available: false }
+              : null,
+        };
+      }),
       viewerActorId,
       localDomain: socialConfig.domain,
       canSend,

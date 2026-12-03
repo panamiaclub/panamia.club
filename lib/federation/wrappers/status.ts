@@ -14,6 +14,7 @@ import {
   socialLikes,
   socialGroups,
   socialGroupMembers,
+  socialDmRequests,
   PUBLIC_ACTOR_COLUMNS,
   STATUS_TYPE_STORY,
 } from '@/lib/schema';
@@ -223,6 +224,13 @@ export async function createStatus(
    * table, rather than at each of the callers that can reach it.
    */
   let parentStatus: typeof socialStatuses.$inferSelect | undefined;
+  if (
+    inReplyToId != null &&
+    (typeof inReplyToId !== 'string' ||
+      !inReplyToId ||
+      inReplyToId.length > 128)
+  )
+    return { success: false, error: 'Invalid reply message' };
   if (inReplyToId) {
     parentStatus = await db.query.socialStatuses.findFirst({
       where: and(
@@ -233,6 +241,19 @@ export async function createStatus(
     if (!parentStatus) {
       return { success: false, error: 'Parent status not found' };
     }
+    if (
+      !parentStatus.groupId &&
+      getVisibilityFromRecipients(
+        parentStatus.recipientTo,
+        parentStatus.recipientCc,
+        parentStatus.type
+      ) === 'direct' &&
+      visibility !== 'direct'
+    )
+      return {
+        success: false,
+        error: 'A direct reply must stay in its conversation',
+      };
   }
 
   /**
@@ -410,7 +431,7 @@ export async function createStatus(
       };
     }
     const recipientActorsRows = await db
-      .select({ uri: socialActors.uri })
+      .select({ id: socialActors.id, uri: socialActors.uri })
       .from(socialActors)
       .where(
         sql`${socialActors.id} = ANY(ARRAY[${sql.join(
@@ -422,6 +443,37 @@ export async function createStatus(
       return { success: false, error: 'One or more recipients not found' };
     }
     directRecipientUris = recipientActorsRows.map((r) => r.uri);
+    if (parentStatus) {
+      const recipient = recipientActorsRows[0];
+      const to = parentStatus.recipientTo;
+      const cc = parentStatus.recipientCc;
+      const sameConversation =
+        recipientActorsRows.length === 1 &&
+        recipient.id !== actorId &&
+        parentStatus.type === 'Note' &&
+        !parentStatus.groupId &&
+        !parentStatus.isDraft &&
+        !!parentStatus.published &&
+        (!parentStatus.expiresAt || parentStatus.expiresAt > new Date()) &&
+        Array.isArray(to) &&
+        to.length === 1 &&
+        Array.isArray(cc) &&
+        cc.length === 0 &&
+        ((parentStatus.actorId === actorId && to[0] === recipient.uri) ||
+          (parentStatus.actorId === recipient.id && to[0] === actor.uri));
+      if (!sameConversation)
+        return { success: false, error: 'That message is no longer available' };
+      const pending = await db.query.socialDmRequests.findFirst({
+        where: and(
+          eq(socialDmRequests.senderActorId, recipient.id),
+          eq(socialDmRequests.recipientActorId, actorId),
+          eq(socialDmRequests.state, 'pending')
+        ),
+        columns: { id: true },
+      });
+      if (pending)
+        return { success: false, error: 'Accept this request before replying' };
+    }
 
     // Who is allowed to be written to at all, and who lands in Requests.
     const gate = await evaluateDirectThreads(actorId, recipientActorIds);

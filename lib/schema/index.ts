@@ -2354,6 +2354,8 @@ export const socialGroupChatMessages = pgTable(
       .references(() => socialActors.id, { onDelete: 'cascade' }),
     clientId: text('client_id').notNull(),
     body: text('body').notNull(),
+    // Keep an ID-only tombstone when the original is removed; never snapshot it.
+    replyToId: text('reply_to_id'),
     attachments: jsonb('attachments')
       .$type<ChatAttachment[]>()
       .notNull()

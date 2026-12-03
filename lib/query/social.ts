@@ -23,6 +23,7 @@ import type {
 /* Type-only, so this is erased at compile time and the server-only GIPHY
    module never reaches the client bundle. */
 import type { GifResult } from '@/lib/gifs/giphy';
+import type { ChatMessage } from '@/lib/chat';
 
 export const socialQueryKey = ['social'];
 
@@ -1482,7 +1483,7 @@ export interface ConversationListResult {
  */
 export interface ConversationThread {
   counterparty: SocialActorDisplay;
-  messages: SocialStatusDisplay[];
+  messages: ChatMessage[];
   viewerActorId: string;
   localDomain: string | null;
   canSend: 'allow' | 'refuse';
@@ -1560,6 +1561,7 @@ export interface DraftAttachment {
 export interface DirectMessageDraft {
   content: string;
   attachments?: DraftAttachment[];
+  replyToId?: string;
 }
 
 /**
@@ -1633,6 +1635,7 @@ export const useSendDirectMessage = () => {
       recipientActorId,
       content,
       attachments,
+      replyToId,
     }: DirectMessageDraft & { recipientActorId: string }) => {
       if (!recipientActorId) throw new Error('No conversation selected');
       const { data } = await axios.post<
@@ -1641,6 +1644,7 @@ export const useSendDirectMessage = () => {
         content,
         visibility: 'direct',
         recipientActorIds: [recipientActorId],
+        ...(replyToId ? { inReplyTo: replyToId } : {}),
         ...(attachments?.length ? { attachments } : {}),
       });
       if (!data.success || !data.data?.status?.id) {

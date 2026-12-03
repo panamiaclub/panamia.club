@@ -21,6 +21,8 @@ import {
   Trash2,
   Users,
   SmilePlus,
+  Reply,
+  MoreHorizontal,
 } from 'lucide-react';
 import axios from 'axios';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -58,7 +60,8 @@ import {
   remoteHost,
   timeLabel,
 } from '../_lib/format';
-import { messageError } from '../_lib/workspace';
+import { currentChatReply, messageError } from '../_lib/workspace';
+import { ReplyQuote } from './reply-quote';
 
 export function Transcript<T extends PendingChatMessage>({
   counterparty,
@@ -76,6 +79,7 @@ export function Transcript<T extends PendingChatMessage>({
   onRefresh,
   group,
   onRemoveMessage,
+  onReply,
   hasOlder = false,
   isLoadingOlder = false,
   olderError,
@@ -105,6 +109,7 @@ export function Transcript<T extends PendingChatMessage>({
   onRefresh: () => void;
   group?: GroupChatRoom;
   onRemoveMessage?: (message: ChatMessage) => void;
+  onReply?: (message: ChatMessage) => void;
   hasOlder?: boolean;
   isLoadingOlder?: boolean;
   olderError?: string | null;
@@ -475,6 +480,7 @@ export function Transcript<T extends PendingChatMessage>({
                           mine={mine}
                           audioPlayback={!group}
                           onRemove={onRemoveMessage}
+                          onReply={isInboundRequest ? undefined : onReply}
                           reactionUrl={
                             isInboundRequest
                               ? undefined
@@ -502,6 +508,7 @@ export function Transcript<T extends PendingChatMessage>({
                     )}
                     published={message.published}
                     delivery={message.delivery}
+                    replyTo={currentChatReply(message.replyTo, messages)}
                     audioPlayback={!group}
                   />
                   <span className="mt-0.5 flex flex-wrap items-center gap-2 px-1">
@@ -555,16 +562,20 @@ function Bubble({
   message,
   mine,
   onRemove,
+  onReply,
   audioPlayback,
   reactionUrl,
 }: {
   message: ChatMessage;
   mine: boolean;
   onRemove?: (message: ChatMessage) => void;
+  onReply?: (message: ChatMessage) => void;
   audioPlayback: boolean;
   reactionUrl?: string;
 }) {
   const expiresIn = expiresInLabel(message.expiresAt);
+  const actionTrigger = useRef<HTMLButtonElement>(null);
+  const selectedAction = useRef<'reply' | 'report' | 'delete' | null>(null);
   const queryClient = useQueryClient();
   const reaction = useMutation({
     mutationFn: async (emoji: ChatReactionEmoji | null) => {
@@ -586,6 +597,10 @@ function Bubble({
   const canReact =
     message.canReact === true &&
     !!reactionUrl &&
+    (!message.expiresAt || new Date(message.expiresAt).getTime() > Date.now());
+  const canReply =
+    !!onReply &&
+    message.canReply !== false &&
     (!message.expiresAt || new Date(message.expiresAt).getTime() > Date.now());
   const react = (emoji: ChatReactionEmoji) => {
     if (!canReact || reaction.isPending) return;
@@ -609,6 +624,7 @@ function Bubble({
         audioPlayback={audioPlayback}
         published={message.published}
         expiresIn={expiresIn}
+        replyTo={message.replyTo}
         actions={
           <>
             {canReact && (
@@ -650,31 +666,74 @@ function Bubble({
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-            {!mine && (
-              <button
-                type="button"
-                className={styles.iconButton}
-                aria-label="Report message"
-                onClick={() =>
-                  openSafetyReport({
-                    type: 'content',
-                    url: `${window.location.href.split('#')[0]}#message-${encodeURIComponent(message.id)}`,
-                  })
-                }
-              >
-                <Flag className="h-4 w-4" aria-hidden="true" />
-              </button>
-            )}
-            {message.canDelete && onRemove && (
-              <button
-                type="button"
-                className={styles.iconButton}
-                aria-label="Delete message"
-                title="Delete for everyone"
-                onClick={() => onRemove(message)}
-              >
-                <Trash2 className="h-4 w-4" aria-hidden="true" />
-              </button>
+            {(canReply || !mine || (message.canDelete && onRemove)) && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    ref={actionTrigger}
+                    type="button"
+                    className={styles.iconButton}
+                    aria-label="Message actions"
+                  >
+                    <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align={mine ? 'end' : 'start'}
+                  side="top"
+                  onCloseAutoFocus={(event) => {
+                    const action = selectedAction.current;
+                    selectedAction.current = null;
+                    if (!action) return;
+                    event.preventDefault();
+                    if (action === 'reply') {
+                      onReply?.(message);
+                    } else {
+                      actionTrigger.current?.focus({ preventScroll: true });
+                      if (action === 'delete') onRemove?.(message);
+                      else
+                        openSafetyReport({
+                          type: 'content',
+                          url: `${window.location.href.split('#')[0]}#message-${encodeURIComponent(message.id)}`,
+                        });
+                    }
+                  }}
+                >
+                  {canReply && (
+                    <DropdownMenuItem
+                      className="min-h-11"
+                      onSelect={() => {
+                        selectedAction.current = 'reply';
+                      }}
+                    >
+                      <Reply className="mr-2 h-4 w-4" aria-hidden="true" />
+                      Reply
+                    </DropdownMenuItem>
+                  )}
+                  {!mine && (
+                    <DropdownMenuItem
+                      className="min-h-11"
+                      onSelect={() => {
+                        selectedAction.current = 'report';
+                      }}
+                    >
+                      <Flag className="mr-2 h-4 w-4" aria-hidden="true" />
+                      Report message
+                    </DropdownMenuItem>
+                  )}
+                  {message.canDelete && onRemove && (
+                    <DropdownMenuItem
+                      className="min-h-11"
+                      onSelect={() => {
+                        selectedAction.current = 'delete';
+                      }}
+                    >
+                      <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
+                      Delete message
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
           </>
         }
@@ -734,6 +793,7 @@ function MessageFrame({
   delivery = 'sent',
   actions,
   audioPlayback,
+  replyTo,
 }: {
   id: string;
   mine: boolean;
@@ -744,6 +804,7 @@ function MessageFrame({
   delivery?: 'sent' | 'sending' | 'failed';
   actions?: ReactNode;
   audioPlayback: boolean;
+  replyTo?: ChatMessage['replyTo'];
 }) {
   return (
     <div
@@ -756,6 +817,7 @@ function MessageFrame({
         data-mine={mine}
         data-failed={delivery === 'failed'}
       >
+        {replyTo && <ReplyQuote reply={replyTo} />}
         {content && <div className={styles.compactBody}>{content}</div>}
         {!!attachments?.length && (
           <div className={styles.compactMedia}>

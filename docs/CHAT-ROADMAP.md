@@ -146,6 +146,17 @@ comparison.
   Held requests must be accepted before the recipient can react; sender reactions
   never notify a recipient whose request is still held. Pending/failed messages
   do not accept reactions. Apply migration `0079_chat_reactions` before deploying.
+- **Reply** in a delivered message's **Message actions** menu selects a cancellable quote above the shared
+  composer. Sending keeps the reply in the conversation, not a separate thread.
+  Reply selections stay with each chat's draft; failed sends keep their original
+  reference when retried. Quotes show a compact sender/text excerpt or a generic
+  Photo, GIF, Video or Voice note label, never attachment filenames or media URLs.
+  DMs reuse their direct-status reply reference; group chat stores only an original
+  message ID. The server resolves previews within the same authorized conversation
+  on every read, including originals outside the current group page. Deleted,
+  expired or inaccessible originals display **Original message unavailable** rather
+  than a saved copy. Requests must be accepted before replying. Apply migration
+  `0083_chat_replies` before deploying this feature.
 - Desktop conversation and transcript panes scroll independently; the composer stays in view.
   Mobile uses a list/detail flow with Back navigation, including during loading and errors.
 - Individual and group conversations share one inbox ordered by recent activity;

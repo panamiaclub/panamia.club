@@ -1,9 +1,15 @@
 import axios from 'axios';
-import type { ChatMessage, PendingChatMessage } from '@/lib/chat';
+import {
+  chatReplyPreview,
+  type ChatMessage,
+  type ChatReply,
+  type PendingChatMessage,
+} from '@/lib/chat';
 import type { DraftAttachment } from '@/lib/query/social';
 
 export interface MessageDraft {
   text: string;
+  replyTo: ChatReply | null;
   gif: DraftAttachment | null;
   isMirroring: boolean;
   gifError: string | null;
@@ -21,6 +27,7 @@ export interface MessageDraft {
 
 export const EMPTY_MESSAGE_DRAFT: MessageDraft = {
   text: '',
+  replyTo: null,
   gif: null,
   isMirroring: false,
   gifError: null,
@@ -35,6 +42,18 @@ export const EMPTY_MESSAGE_DRAFT: MessageDraft = {
   isUploadingVoice: false,
   voiceError: null,
 };
+
+export function currentChatReply(
+  reply: ChatReply | null | undefined,
+  messages: ChatMessage[]
+): ChatReply | null {
+  if (!reply) return null;
+  const original = messages.find((message) => message.id === reply.id);
+  return original &&
+    (!original.expiresAt || new Date(original.expiresAt).getTime() > Date.now())
+    ? chatReplyPreview(original)
+    : { id: reply.id, available: false };
+}
 
 export function messageDraftAttachments(
   draft: MessageDraft

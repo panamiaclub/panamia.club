@@ -21,6 +21,7 @@ import type {
   SocialStatus,
   PublicSocialActor,
   SocialGroupVisibility,
+  SocialAttachment,
 } from '@/lib/schema';
 import {
   and,
@@ -960,7 +961,9 @@ export async function getStatusWithLikeStatus(
 function oneToOneDirect() {
   return and(
     notPanasStatus(),
-    sql`jsonb_array_length(${socialStatuses.recipientTo}) = 1`
+    sql`jsonb_array_length(${socialStatuses.recipientTo}) = 1`,
+    sql`${socialStatuses.recipientCc} = '[]'::jsonb`,
+    eq(socialStatuses.isDraft, false)
   )!;
 }
 
@@ -1130,8 +1133,9 @@ export async function getDirectConversation(
   actorId: string,
   counterpartyActorId: string,
   limit: number = 200,
-  reader: Pick<typeof db, 'query'> = db
-): Promise<StatusWithActorAndLike[]> {
+  reader: Pick<typeof db, 'query'> = db,
+  messageIds?: string[]
+): Promise<(StatusWithActorAndLike & { attachments: SocialAttachment[] })[]> {
   const participants = await reader.query.socialActors.findMany({
     where: inArray(socialActors.id, [actorId, counterpartyActorId]),
     columns: { id: true, uri: true },
@@ -1151,6 +1155,7 @@ export async function getDirectConversation(
       notExpired(),
       excludeStories(),
       personalStatusesOnly(),
+      messageIds ? inArray(socialStatuses.id, messageIds) : undefined,
       or(
         and(
           eq(socialStatuses.actorId, actorId),
@@ -1174,5 +1179,8 @@ export async function getDirectConversation(
     limit,
   });
 
-  return rows.map(toStatus);
+  return rows.map((row) => ({
+    ...toStatus(row),
+    attachments: row.attachments,
+  }));
 }
