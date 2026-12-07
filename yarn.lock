@@ -580,12 +580,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capacitor/core@npm:^8.6.3":
-  version: 8.6.3
-  resolution: "@capacitor/core@npm:8.6.3"
+"@capacitor/core@npm:^9.0.0":
+  version: 9.0.0
+  resolution: "@capacitor/core@npm:9.0.0"
   dependencies:
     tslib: "npm:^2.1.0"
-  checksum: 10c0/e7e31d68b5a913d92a540728938999abd98d8a0a407259b2f20e1776815976ba83bdc33eca539601e43ec8feb27fc6b25c4b28c23cfd7637d9cd478cb3a629b4
+  checksum: 10c0/d92162e3da79ddfbd9ae525e49b43dbcd982aac4ffb27cc241783b89ed7a90c634139218862eb9c0b4c91678ccb4c25e10731b0fa8f1edcfa1cbf197a910ec07
   languageName: node
   linkType: hard
 
@@ -9326,7 +9326,7 @@ __metadata:
     "@capacitor/assets": "npm:^3.0.5"
     "@capacitor/browser": "npm:^8.0.5"
     "@capacitor/cli": "npm:^8.6.3"
-    "@capacitor/core": "npm:^8.6.3"
+    "@capacitor/core": "npm:^9.0.0"
     "@capacitor/ios": "npm:^8.6.3"
     "@capacitor/keyboard": "npm:^8.0.6"
     "@capacitor/network": "npm:^8.0.1"
