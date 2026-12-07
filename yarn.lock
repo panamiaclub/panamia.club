@@ -607,12 +607,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capacitor/network@npm:^8.0.1":
-  version: 8.0.1
-  resolution: "@capacitor/network@npm:8.0.1"
+"@capacitor/network@npm:^9.0.2":
+  version: 9.0.2
+  resolution: "@capacitor/network@npm:9.0.2"
   peerDependencies:
-    "@capacitor/core": ">=8.0.0"
-  checksum: 10c0/3eaf5e1e80140e635afc28e02af99ac31ef655e580716179e2f3cb5a508aa9afaca076fc61e453595a3243dc49e0511c06e1126276600403669409648523b3be
+    "@capacitor/core": ">=9.0.0"
+  checksum: 10c0/af699224247783cdf98091a8243f9aa03ecbadf540a3c48870c4cb8e52c00beee3ef283c4a55b50a270925a77e7bfd1a511ef5b125695394f3eb9946d0dc53d6
   languageName: node
   linkType: hard
 
@@ -9329,7 +9329,7 @@ __metadata:
     "@capacitor/core": "npm:^8.6.3"
     "@capacitor/ios": "npm:^8.6.3"
     "@capacitor/keyboard": "npm:^8.0.6"
-    "@capacitor/network": "npm:^8.0.1"
+    "@capacitor/network": "npm:^9.0.2"
     "@capacitor/push-notifications": "npm:^8"
     "@capacitor/splash-screen": "npm:^8.0.2"
     "@capacitor/status-bar": "npm:^8.0.4"
