@@ -9323,7 +9323,7 @@ __metadata:
     peggy: "npm:^5.1.1"
     pigeon-maps: "npm:^0.22.1"
     pmtiles: "npm:^4.5.0"
-    postgres: "npm:^3.4.9"
+    postgres: "npm:^4.2.0"
     prettier: "npm:3.10.1"
     prettier-plugin-tailwindcss: "npm:0.8.1"
     react: "npm:^19.3.1"
@@ -9620,10 +9620,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"postgres@npm:^3.4.9":
-  version: 3.4.9
-  resolution: "postgres@npm:3.4.9"
-  checksum: 10c0/b767dd2258df0f6523ce1ec0bce0a87e93c6fb961c97be0059f8ea2bc4c57c6057689258361a0988f0bb61d636483d35f0c591620566218f7083c78ab7955862
+"postgres@npm:^4.2.0":
+  version: 4.2.0
+  resolution: "postgres@npm:4.2.0"
+  checksum: 10c0/0a3d1d25e2847134142715dcd67ea6a90fcb5ce1ab486e69ee2d7c3b074fbd250f63cfacf74a48550b85a29e33683d3facfe1834344bf7e8fd793de408dd14eb
   languageName: node
   linkType: hard
 
